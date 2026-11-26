@@ -1,5 +1,7 @@
 import json
 import logging
+from datetime import date
+
 from fastapi import File, UploadFile
 from pydantic import BaseModel
 from uuid import UUID
@@ -860,6 +862,72 @@ def update_project(
             new_value=_project_audit_snapshot(db_project, payload),
             module="projects",
             outcome="success",
+        )
+    except ProTrackValidationError as exc:
+        raise _handle_validation(exc) from exc
+    return project.get_read(db, record_id)
+
+
+class ProjectHoldRequest(BaseModel):
+    reason: str
+    hold_date: date
+    notes: str | None = None
+    expected_resumption_date: date | None = None
+
+
+class ProjectResumeRequest(BaseModel):
+    resumption_date: date
+    notes: str | None = None
+    revised_due_date: date | None = None
+
+
+@router.post("/{record_id}/hold")
+def hold_project(
+    record_id: UUID,
+    body: ProjectHoldRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.project_hold_service import place_project_on_hold
+
+    db_project = get_object_or_404(project, db, record_id)
+    if not can_update_project(db, current_user, db_project):
+        raise _forbid()
+    try:
+        place_project_on_hold(
+            db,
+            project=db_project,
+            actor=current_user,
+            reason=body.reason,
+            hold_date=body.hold_date,
+            notes=body.notes,
+            expected_resumption_date=body.expected_resumption_date,
+        )
+    except ProTrackValidationError as exc:
+        raise _handle_validation(exc) from exc
+    return project.get_read(db, record_id)
+
+
+@router.post("/{record_id}/resume")
+def resume_held_project(
+    record_id: UUID,
+    body: ProjectResumeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.services.project_hold_service import resume_project
+
+    db_project = get_object_or_404(project, db, record_id)
+    if not can_update_project(db, current_user, db_project):
+        raise _forbid()
+    try:
+        resume_project(
+            db,
+            project=db_project,
+            actor=current_user,
+            resumption_date=body.resumption_date,
+            notes=body.notes,
+            revised_due_date=body.revised_due_date,
         )
     except ProTrackValidationError as exc:
         raise _handle_validation(exc) from exc

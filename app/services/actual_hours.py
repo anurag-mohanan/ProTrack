@@ -12,11 +12,15 @@ Every project, milestone, stage and person actual-hours query uses
 
 from __future__ import annotations
 
-from sqlalchemy import and_, select
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models.enums import TimesheetStatus
-from app.models.models import Timesheet, TimesheetEntry
+from app.models.models import Project, Timesheet, TimesheetEntry
 
 OFFICIAL_STATUSES = frozenset({TimesheetStatus.approved})
 PROVISIONAL_STATUSES = frozenset({TimesheetStatus.submitted})
@@ -41,11 +45,50 @@ def provisional_entry_clause() -> ColumnElement[bool]:
     return entries_on(PROVISIONAL_STATUSES)
 
 
+def official_hours_by_project(db: Session, project_ids: list[UUID] | None = None) -> dict[UUID, Decimal]:
+    """Approved, non-deleted hours grouped by project. The single official sum."""
+    stmt = (
+        select(TimesheetEntry.project_id, func.coalesce(func.sum(TimesheetEntry.hours), 0))
+        .where(official_entry_clause(), TimesheetEntry.project_id.is_not(None))
+        .group_by(TimesheetEntry.project_id)
+    )
+    if project_ids is not None:
+        if not project_ids:
+            return {}
+        stmt = stmt.where(TimesheetEntry.project_id.in_(project_ids))
+    return {project_id: Decimal(str(hours or 0)) for project_id, hours in db.execute(stmt).all()}
+
+
+def reconcile_stored_actual_hours(db: Session) -> list[dict]:
+    """Compare Project.actual_hours with the official approved sum. Does not write."""
+    official = official_hours_by_project(db)
+    rows = []
+    for project in db.scalars(select(Project).where(Project.is_deleted.is_(False))).all():
+        approved = official.get(project.id, Decimal("0"))
+        stored = Decimal(str(project.actual_hours or 0))
+        variance = stored - approved
+        rows.append(
+            {
+                "project_id": project.id,
+                "tool_number": project.tool_number,
+                "part_description": project.part_description,
+                "customer_id": project.customer_id,
+                "approved_hours": approved,
+                "stored_actual_hours": stored,
+                "variance": variance,
+                "status": "match" if variance == 0 else "mismatch",
+            }
+        )
+    return rows
+
+
 __all__ = [
     "EXCLUDED_STATUSES",
     "OFFICIAL_STATUSES",
     "PROVISIONAL_STATUSES",
     "entries_on",
     "official_entry_clause",
+    "official_hours_by_project",
     "provisional_entry_clause",
+    "reconcile_stored_actual_hours",
 ]

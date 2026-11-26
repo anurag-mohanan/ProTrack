@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.non_productive_categories import is_leave_entry
@@ -42,14 +42,14 @@ from app.services.reporting.timesheet_report_inclusion import (
     users_excluded_from_timesheet_reports,
 )
 
-# Internal managers need draft hours visible; rejected stays excluded.
-_PACK_STATUSES = frozenset(
-    {
-        TimesheetStatus.draft,
-        TimesheetStatus.submitted,
-        TimesheetStatus.approved,
-    }
-)
+class CustomerTimesheetScopeError(ValueError):
+    """The pack contains a project that does not belong to the selected customer."""
+
+
+# External customer packs use approved hours only. Draft and submitted effort
+# stays in internal timesheet reports as provisional, never in a file shared
+# with a customer. Rejected hours are excluded everywhere.
+_PACK_STATUSES = frozenset({TimesheetStatus.approved})
 
 
 def _pct(numerator: Decimal, denominator: Decimal) -> Decimal:
@@ -63,13 +63,27 @@ def _iso_week_number(start: date) -> int:
 
 
 def _customer_match_clause(customer_id: UUID):
-    """Match entry.customer_id or the linked project's customer (historical imports often omit entry.customer_id)."""
-    return or_(
-        TimesheetEntry.customer_id == customer_id,
-        TimesheetEntry.project_id.in_(
-            select(Project.id).where(Project.customer_id == customer_id)
+    """Rows that belong to this customer and to nobody else.
+
+    A project row counts only when the project customer is the selected customer
+    and the entry is not tagged to a different customer. An entry with no project
+    counts only when it is explicitly tagged to this customer. The old OR match
+    included a row whenever either side matched, so Customer A's tag on Customer
+    B's project appeared in both packs.
+    """
+    project_is_customer = and_(
+        Project.customer_id == customer_id,
+        or_(
+            TimesheetEntry.customer_id.is_(None),
+            TimesheetEntry.customer_id == customer_id,
         ),
     )
+    unassigned_tagged = and_(
+        TimesheetEntry.project_id.is_(None),
+        TimesheetEntry.customer_id == customer_id,
+        TimesheetEntry.work_category != WorkCategory.non_productive,
+    )
+    return or_(project_is_customer, unassigned_tagged)
 
 
 def build_customer_timesheet_pack(
@@ -249,6 +263,18 @@ def _load_customer_entries(
             # Non-member hours only when booked on this team's projects.
             if project is None or project.team_id != team_id:
                 continue
+        if project is not None and project.customer_id != customer_id:
+            raise CustomerTimesheetScopeError(
+                "Customer timesheet pack includes a project outside the selected customer."
+            )
+        if (
+            project is not None
+            and entry.customer_id is not None
+            and entry.customer_id != customer_id
+        ):
+            raise CustomerTimesheetScopeError(
+                "Customer timesheet pack includes an entry tagged to another customer."
+            )
         result.append((entry, user, project))
     return result
 

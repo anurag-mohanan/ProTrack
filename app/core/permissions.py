@@ -9,6 +9,7 @@ from app.core.access_control import (
     ROLE_ALIASES,
     MODULE_PROJECTS,
     MODULE_REPORTS,
+    MODULE_REPORTS_ANALYTICS,
     MODULE_RESOURCE_PLANNING,
     MODULE_SYSTEM_ADMINISTRATION,
     MODULE_TIMESHEETS,
@@ -107,8 +108,10 @@ def can_view_reports(db: Session, user: User) -> bool:
     if has_role(db, user, *REPORT_VIEWER_ROLES, LEGACY_PROJECT_MANAGER):
         return True
     role_name = normalize_role_name(get_role_name(db, user))
-    return user_has_module(user, role_name, MODULE_REPORTS) or user_has_special(
-        user, role_name, SPECIAL_VIEW_REPORTS
+    return (
+        user_has_module(user, role_name, MODULE_REPORTS)
+        or user_has_module(user, role_name, MODULE_REPORTS_ANALYTICS)
+        or user_has_special(user, role_name, SPECIAL_VIEW_REPORTS)
     )
 
 

@@ -1,10 +1,11 @@
 """Customer timesheet pack — Prosohm-style weekly/monthly customer report."""
 
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
 from app.models.enums import TimesheetStatus, WorkCategory
-from app.models.models import Timesheet, TimesheetEntry
+from app.models.models import Customer, Project, Timesheet, TimesheetEntry, User
 from app.services.reporting.customer_timesheet_pack import build_customer_timesheet_pack
 from app.services.reporting.excel.customer_timesheet import generate_customer_timesheet_excel
 from app.services.reporting.registry import get_report_definition
@@ -56,7 +57,7 @@ def test_customer_timesheet_pack_in_catalog():
 
 def test_build_customer_timesheet_pack(session):
     week_start = _seed_customer_week_entries(session)
-    admin = session.get(__import__("app.models.models", fromlist=["User"]).User, IDS["user_admin"])
+    admin = session.get(User, IDS["user_admin"])
     pack = build_customer_timesheet_pack(
         session,
         customer_id=IDS["customer"],
@@ -69,8 +70,8 @@ def test_build_customer_timesheet_pack(session):
     assert pack.working_hours_target > 0
     assert len(pack.associates) == 1
     assert pack.associates[0].productive_hours == Decimal("8.00")
-    assert pack.associates[0].non_productive_hours == Decimal("4.00")
-    assert pack.associates[0].total_hours == Decimal("12.00")
+    assert pack.associates[0].non_productive_hours == Decimal("0.00")
+    assert pack.associates[0].total_hours == Decimal("8.00")
     assert any(row.tool_number for row in pack.tools)
     content = generate_customer_timesheet_excel(pack)
     assert content[:2] == b"PK"
@@ -113,9 +114,8 @@ def test_customer_timesheet_pack_api_export(client, session):
     assert response.content[:2] == b"PK"
     disposition = response.headers.get("content-disposition", "")
     assert disposition.startswith("attachment;")
-    assert "PP_" in disposition
-    assert "_Week_" in disposition
-    assert week_start.isoformat() in disposition
+    assert "Prosohm_Test_Customer" in disposition
+    assert "Week_24_2026" in disposition
 
 
 def test_designer_forbidden_from_customer_timesheet_pack(client, session):
@@ -133,9 +133,9 @@ def test_designer_forbidden_from_customer_timesheet_pack(client, session):
     assert response.status_code == 403
 
 
-def test_customer_timesheet_pack_includes_draft_hours(session):
+def test_customer_timesheet_pack_excludes_draft_hours(session):
     week_start = _seed_customer_week_entries(session, status=TimesheetStatus.draft)
-    admin = session.get(__import__("app.models.models", fromlist=["User"]).User, IDS["user_admin"])
+    admin = session.get(User, IDS["user_admin"])
     pack = build_customer_timesheet_pack(
         session,
         customer_id=IDS["customer"],
@@ -143,13 +143,13 @@ def test_customer_timesheet_pack_includes_draft_hours(session):
         period_type="weekly",
         anchor=week_start,
     )
-    assert pack.total_hours == Decimal("12.00")
-    assert pack.associates[0].utilization_percent > 0
+    assert pack.total_hours == Decimal("0")
+    assert pack.associates == []
 
 
 def test_customer_timesheet_pack_matches_project_customer_when_entry_customer_null(session):
     week_start = _seed_customer_week_entries(session, set_entry_customer=False)
-    admin = session.get(__import__("app.models.models", fromlist=["User"]).User, IDS["user_admin"])
+    admin = session.get(User, IDS["user_admin"])
     pack = build_customer_timesheet_pack(
         session,
         customer_id=IDS["customer"],
@@ -161,3 +161,68 @@ def test_customer_timesheet_pack_matches_project_customer_when_entry_customer_nu
     assert pack.associates[0].productive_hours == Decimal("8.00")
     assert pack.total_productive_hours == Decimal("8.00")
     assert any(row.tool_number for row in pack.tools)
+
+
+def test_customer_pack_never_includes_another_customers_project(session):
+    other = Customer(id=uuid.uuid4(), name="Other Customer", code="OTH", is_active=True)
+    other_project = Project(
+        id=uuid.uuid4(),
+        tool_number="T-200",
+        part_description="Other part",
+        customer_id=other.id,
+        stream_id=IDS["stream"],
+        code="TEST-002",
+        quoted_hours=Decimal("10"),
+    )
+    session.add_all([other, other_project])
+    session.flush()
+    week_start = date(2026, 6, 8)
+    timesheet = Timesheet(
+        user_id=IDS["user_binil"], week_start=week_start, status=TimesheetStatus.approved,
+    )
+    session.add(timesheet)
+    session.flush()
+    session.add_all(
+        [
+            TimesheetEntry(
+                timesheet_id=timesheet.id,
+                entry_date=week_start,
+                hours=Decimal("8"),
+                work_category=WorkCategory.productive,
+                is_billable=True,
+                customer_id=IDS["customer"],
+                project_id=IDS["project"],
+                description="Own tool",
+            ),
+            TimesheetEntry(
+                timesheet_id=timesheet.id,
+                entry_date=week_start,
+                hours=Decimal("5"),
+                work_category=WorkCategory.productive,
+                is_billable=True,
+                customer_id=IDS["customer"],
+                project_id=other_project.id,
+                description="Tagged to the wrong customer",
+            ),
+        ]
+    )
+    session.commit()
+    admin = session.get(User, IDS["user_admin"])
+    own = build_customer_timesheet_pack(
+        session,
+        customer_id=IDS["customer"],
+        current_user=admin,
+        period_type="weekly",
+        anchor=week_start,
+    )
+    theirs = build_customer_timesheet_pack(
+        session,
+        customer_id=other.id,
+        current_user=admin,
+        period_type="weekly",
+        anchor=week_start,
+    )
+    assert own.total_hours == Decimal("8.00")
+    assert {row.tool_number for row in own.tools} == {"T-100"}
+    assert theirs.total_hours == Decimal("0")
+    assert theirs.tools == []

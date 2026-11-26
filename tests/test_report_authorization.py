@@ -6,8 +6,9 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
+from app.core.security import hash_password
 from app.models.enums import TeamRelationshipType, TimesheetStatus, WorkCategory
-from app.models.models import Team, TeamMember, Timesheet, TimesheetEntry, User
+from app.models.models import Role, Team, TeamMember, Timesheet, TimesheetEntry, User
 from app.services.reporting.report_authorization import (
     ReportSubjectMode,
     resolve_report_authority,
@@ -105,6 +106,29 @@ def test_admin_report_authority_unrestricted(session):
     assert auth.unrestricted is True
     assert resolve_report_team_ids(session, admin) is None
     assert resolve_report_subject_user_ids(session, admin) is None
+
+
+def test_office_administrator_report_authority_is_company_wide(session):
+    role = session.query(Role).filter_by(name="Office Administrator").one_or_none()
+    if role is None:
+        role = Role(id=uuid.uuid4(), name="Office Administrator", description="Office")
+        session.add(role)
+        session.flush()
+    office = User(
+        id=uuid.uuid4(),
+        email="office.reports@prosohm.com",
+        first_name="Office",
+        last_name="Reports",
+        password_hash=hash_password("Password@123"),
+        role_id=role.id,
+        is_active=True,
+        requires_timesheet=False,
+    )
+    session.add(office)
+    session.commit()
+    auth = resolve_report_authority(session, office)
+    assert auth.unrestricted is True
+    assert resolve_report_subject_user_ids(session, office) is None
 
 
 def test_lookups_for_reports_hides_unauthorized_teams(client, session):

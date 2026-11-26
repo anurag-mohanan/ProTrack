@@ -840,7 +840,11 @@ export function canApproveStrategy(roleNameOrContext: string | AccessContext): b
 export function canViewReports(roleNameOrContext: string | AccessContext): boolean {
   const ctx = toAccessContext(roleNameOrContext);
   if (isReadOnlyRole(ctx.role_name) || isPlanningBoardRole(ctx.role_name)) return true;
-  return userHasModule(ctx, MODULE_REPORTS) || userHasSpecial(ctx, SPECIAL_VIEW_REPORTS);
+  return (
+    userHasModule(ctx, MODULE_REPORTS) ||
+    userHasModule(ctx, MODULE_REPORTS_ANALYTICS) ||
+    userHasSpecial(ctx, SPECIAL_VIEW_REPORTS)
+  );
 }
 
 export function canExportReports(roleNameOrContext: string | AccessContext): boolean {

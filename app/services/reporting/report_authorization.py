@@ -9,6 +9,7 @@ Rules (timesheet / people-scoped reports)
 - Team leaders          → members of led teams only
 - Department managers   → teams in their department envelope
 - Engineering managers  → engineering portfolio (all teams when unscoped)
+- HR / Office Admin     → company-wide (they hold report view/export for compliance)
 - Administrators        → unrestricted
 
 Never trust frontend filters — always resolve authority server-side and clip
@@ -26,7 +27,12 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.core.data_scope import DataScopeLevel, resolve_data_scope
-from app.core.permissions import ENGINEERING_MANAGER, get_role_name, normalize_role_name
+from app.core.permissions import (
+    ENGINEERING_MANAGER,
+    TIMESHEET_COMPLIANCE_VIEWER_ROLES,
+    get_role_name,
+    normalize_role_name,
+)
 from app.core.team_access import get_accessible_team_ids, get_led_team_ids, team_member_user_ids
 from app.models.enums import ActivityAction, EntityType
 from app.models.models import User
@@ -92,6 +98,14 @@ def resolve_report_authority(db: Session, user: User) -> ReportAuthority:
         )
 
     role_name = normalize_role_name(get_role_name(db, user))
+    # HR and Office Administrator are granted view/export reports but have no
+    # team portfolio. Without this they open Reports and then generate nothing.
+    if role_name in TIMESHEET_COMPLIANCE_VIEWER_ROLES:
+        return ReportAuthority(
+            mode=ReportSubjectMode.unrestricted,
+            team_ids=None,
+            actor_user_id=user.id,
+        )
 
     # Department envelope (EM department fallback / future dept managers).
     if ctx.level == DataScopeLevel.department and ctx.team_ids:

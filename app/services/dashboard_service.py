@@ -179,14 +179,14 @@ def _current_week_bounds(today: date | None = None) -> tuple[date, date]:
 def _attention_reason(project: Project, today: date) -> str | None:
     if project.execution_status == ExecutionStatus.completed:
         return None
+    if project.execution_status == ExecutionStatus.on_hold:
+        return "on_hold"
     if project.due_date is not None and project.due_date < today:
         return "overdue"
     if project.health == ProjectHealth.red:
         return "blocked"
     if project.due_date is not None and project.due_date <= today + timedelta(days=7):
         return "due_soon"
-    if project.execution_status == ExecutionStatus.on_hold:
-        return "on_hold"
     return None
 
 

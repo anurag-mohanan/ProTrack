@@ -1,6 +1,7 @@
 from fastapi import Depends
 
 from app.api.auth_deps import require_roles
+from app.api.v1.sales_profile import require_customer_or_sales_reader
 from app.api.v1 import (
     activities,
     admin_timesheets,
@@ -41,6 +42,7 @@ from app.api.v1 import (
     project_types,
     working_models,
     projects,
+    sales_profile,
     reports,
     resource_shifts,
     roles,
@@ -120,7 +122,7 @@ api_router.include_router(
         schema_create=CustomerCreate,
         schema_update=CustomerUpdate,
         filters_model=CustomerFilters,
-        router_dependencies=admin_access,
+        router_dependencies=[Depends(require_customer_or_sales_reader)],
         write_roles=master_data_write,
         delete_entity="customer",
     )
@@ -164,6 +166,7 @@ api_router.include_router(timesheet_entries.router)
 api_router.include_router(admin_timesheets.router)
 api_router.include_router(non_productive_codes.router)
 api_router.include_router(settings.router)
+api_router.include_router(sales_profile.router)
 api_router.include_router(emails.router)
 api_router.include_router(preferences.router)
 api_router.include_router(notifications.router)

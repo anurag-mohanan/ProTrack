@@ -113,6 +113,14 @@ export const SPECIAL_MANAGE_IT_INVENTORY = 'manage_it_inventory';
 export const SPECIAL_MANAGE_IT_SOFTWARE = 'manage_it_software';
 export const SPECIAL_MANAGE_IT_SUPPLIERS = 'manage_it_suppliers';
 export const SPECIAL_OVERRIDE_IT_ASSET_NUMBER = 'override_it_asset_number';
+export const SPECIAL_VIEW_SALES_PROFILE = 'view_sales_profile';
+export const SPECIAL_CREATE_SALES_PROFILE = 'create_sales_profile';
+export const SPECIAL_EDIT_SALES_PROFILE = 'edit_sales_profile';
+export const SPECIAL_ASSIGN_SALES_OWNER = 'assign_sales_owner';
+export const SPECIAL_CHANGE_SALES_ACCOUNT_TYPE = 'change_sales_account_type';
+export const SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS = 'change_sales_relationship_status';
+export const SPECIAL_CHANGE_SALES_PRIORITY = 'change_sales_priority';
+export const SPECIAL_CONFIGURE_SALES_LOOKUPS = 'configure_sales_lookups';
 
 export type SpecialPermissionKey =
   | typeof SPECIAL_CREATE_PROJECTS
@@ -154,7 +162,15 @@ export type SpecialPermissionKey =
   | typeof SPECIAL_MANAGE_IT_INVENTORY
   | typeof SPECIAL_MANAGE_IT_SOFTWARE
   | typeof SPECIAL_MANAGE_IT_SUPPLIERS
-  | typeof SPECIAL_OVERRIDE_IT_ASSET_NUMBER;
+  | typeof SPECIAL_OVERRIDE_IT_ASSET_NUMBER
+  | typeof SPECIAL_VIEW_SALES_PROFILE
+  | typeof SPECIAL_CREATE_SALES_PROFILE
+  | typeof SPECIAL_EDIT_SALES_PROFILE
+  | typeof SPECIAL_ASSIGN_SALES_OWNER
+  | typeof SPECIAL_CHANGE_SALES_ACCOUNT_TYPE
+  | typeof SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS
+  | typeof SPECIAL_CHANGE_SALES_PRIORITY
+  | typeof SPECIAL_CONFIGURE_SALES_LOOKUPS;
 
 export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
   SPECIAL_CREATE_PROJECTS,
@@ -197,6 +213,14 @@ export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
   SPECIAL_MANAGE_IT_SOFTWARE,
   SPECIAL_MANAGE_IT_SUPPLIERS,
   SPECIAL_OVERRIDE_IT_ASSET_NUMBER,
+  SPECIAL_VIEW_SALES_PROFILE,
+  SPECIAL_CREATE_SALES_PROFILE,
+  SPECIAL_EDIT_SALES_PROFILE,
+  SPECIAL_ASSIGN_SALES_OWNER,
+  SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
+  SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
+  SPECIAL_CHANGE_SALES_PRIORITY,
+  SPECIAL_CONFIGURE_SALES_LOOKUPS,
 ];
 
 export const SPECIAL_PERMISSION_LABELS: Record<SpecialPermissionKey, string> = {
@@ -240,6 +264,14 @@ export const SPECIAL_PERMISSION_LABELS: Record<SpecialPermissionKey, string> = {
   [SPECIAL_MANAGE_IT_SOFTWARE]: 'Manage IT Software',
   [SPECIAL_MANAGE_IT_SUPPLIERS]: 'Manage IT Suppliers',
   [SPECIAL_OVERRIDE_IT_ASSET_NUMBER]: 'Override IT Asset Number',
+  [SPECIAL_VIEW_SALES_PROFILE]: 'View Sales Profile',
+  [SPECIAL_CREATE_SALES_PROFILE]: 'Create Sales Profile',
+  [SPECIAL_EDIT_SALES_PROFILE]: 'Edit Sales Notes',
+  [SPECIAL_ASSIGN_SALES_OWNER]: 'Assign Sales Owner',
+  [SPECIAL_CHANGE_SALES_ACCOUNT_TYPE]: 'Change Account Type',
+  [SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS]: 'Change Relationship Status',
+  [SPECIAL_CHANGE_SALES_PRIORITY]: 'Change Account Priority',
+  [SPECIAL_CONFIGURE_SALES_LOOKUPS]: 'Configure Sales Classifications',
 };
 
 export const PATH_MODULE_MAP: Record<string, ModuleKey> = {

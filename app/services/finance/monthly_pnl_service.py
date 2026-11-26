@@ -34,6 +34,7 @@ from app.services.finance.fy_calendar_service import (
     resolve_fy_context,
 )
 from app.services.finance.fy_turnover_service import build_fy_turnover_control
+from app.services.finance.fx_service import locked_inr_amount
 from app.services.finance.dashboard_service import (
     _expense_sum,
     _salary_for_team,
@@ -437,7 +438,9 @@ def list_capex_asset_links(db: Session, *, team_id: UUID | None = None) -> dict:
         row = {
             "expense_id": str(exp.id),
             "name": exp.name,
-            "amount_inr": _d(exp.base_amount_inr or exp.amount),
+            "amount_inr": locked_inr_amount(
+                exp.currency_code, exp.amount, exp.base_amount_inr, exp.fx_rate
+            ),
             "purchase_date": exp.purchase_date.isoformat() if exp.purchase_date else None,
             "asset_id": str(exp.asset_id) if getattr(exp, "asset_id", None) else None,
         }

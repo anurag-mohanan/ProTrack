@@ -25,7 +25,7 @@ from app.services.finance.billable_headcount import (
     billable_salary_headcount,
     company_delivery_billable_salary_headcount,
 )
-from app.services.finance.fx_service import get_base_currency
+from app.services.finance.fx_service import get_base_currency, locked_inr_amount, locked_inr_per_unit
 from app.services.finance.renewal_notifier import list_upcoming_renewals
 
 
@@ -156,7 +156,14 @@ def _quote_revenue_cost(
         rev = _current_quote_revision(db, quote)
         if rev is None:
             continue
-        revenue += _d(rev.base_quoted_revenue_inr)
+        amount = locked_inr_amount(
+            quote.currency_code,
+            rev.quoted_revenue,
+            rev.base_quoted_revenue_inr,
+            rev.fx_rate,
+        )
+        if amount is not None:
+            revenue += amount
         cost += _d(rev.base_estimated_cost_inr)
     return revenue, cost
 
@@ -227,7 +234,12 @@ def _quote_period_amounts(
         when = effective_revenue_date(quote)
         if when is None or revision is None:
             continue
-        amount = _d(revision.base_quoted_revenue_inr)
+        amount = locked_inr_amount(
+            quote.currency_code,
+            revision.quoted_revenue,
+            revision.base_quoted_revenue_inr,
+            revision.fx_rate,
+        ) or Decimal("0.00")
         est = _d(revision.base_estimated_cost_inr)
         if when.year == today.year and when.month == today.month:
             monthly += amount
@@ -323,7 +335,12 @@ def _revenue_by_customer(
                 "project_ids": set(),
             },
         )
-        amount = _d(current.base_quoted_revenue_inr)
+        amount = locked_inr_amount(
+            quote.currency_code,
+            current.quoted_revenue,
+            current.base_quoted_revenue_inr,
+            current.fx_rate,
+        ) or Decimal("0.00")
         if in_month:
             row["monthly_revenue_inr"] += amount
         if in_quarter:
@@ -399,7 +416,12 @@ def _revenue_by_stream(
                 "project_ids": set(),
             },
         )
-        amount = _d(current.base_quoted_revenue_inr)
+        amount = locked_inr_amount(
+            quote.currency_code,
+            current.quoted_revenue,
+            current.base_quoted_revenue_inr,
+            current.fx_rate,
+        ) or Decimal("0.00")
         if in_month:
             row["monthly_revenue_inr"] += amount
         if in_quarter:
@@ -874,6 +896,7 @@ def _quote_billing_summary(db: Session, *, team_id: UUID | None = None) -> dict:
         STATUS_OVER_INVOICED_REQUIRES_REVIEW: Decimal("0.00"),
     }
     status_counts = {key: 0 for key in status_awarded}
+    excluded_unconverted = 0
     for quote in db.scalars(stmt).all():
         rev = _current_quote_revision(db, quote)
         cash = calculate_awarded_quote_financial_status(db, quote, revision=rev)
@@ -887,10 +910,27 @@ def _quote_billing_summary(db: Session, *, team_id: UUID | None = None) -> dict:
                 if bool(quote.is_paid)
                 else STATUS_FULLY_INVOICED_PAYMENT_PENDING
             )
-        base = _d(rev.base_quoted_revenue_inr) if rev else Decimal("0")
-        quoted = _d(cash["quoted_revenue"])
-        fx = (base / quoted) if quoted > 0 and base > 0 else Decimal("1")
-        awarded_inr = base if base > 0 else quoted
+        base = rev.base_quoted_revenue_inr if rev else Decimal("0")
+        quoted = cash["quoted_revenue"]
+        fx = locked_inr_per_unit(
+            quote.currency_code,
+            quoted,
+            base,
+            rev.fx_rate if rev else None,
+        )
+        if fx is None:
+            excluded_unconverted += 1
+            counts[status] = counts.get(status, 0) + 1
+            counts["total"] += 1
+            if cash.get("is_financially_closed"):
+                financially_closed_count += 1
+            else:
+                active_finance_count += 1
+            if financial_status in status_counts:
+                status_counts[financial_status] += 1
+            continue
+        awarded_inr = locked_inr_amount(quote.currency_code, quoted, base, rev.fx_rate if rev else None)
+        awarded_inr = awarded_inr if awarded_inr is not None else Decimal("0.00")
         awarded += awarded_inr
         remaining_to_invoice += _d(cash["remaining_to_invoice"]) * fx
         total_invoiced += _d(cash["total_invoiced"]) * fx
@@ -922,6 +962,7 @@ def _quote_billing_summary(db: Session, *, team_id: UUID | None = None) -> dict:
             key: value.quantize(Decimal("0.01")) for key, value in status_awarded.items()
         },
         "status_counts": status_counts,
+        "excluded_unconverted_quotes": excluded_unconverted,
     }
 
 

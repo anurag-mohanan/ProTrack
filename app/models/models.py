@@ -842,6 +842,11 @@ class Customer(Base, TimestampMixin, TenantMixin):
         cascade="all, delete-orphan",
         order_by="CustomerPaymentMilestone.sequence",
     )
+    sales_profile: Mapped[Optional["CustomerSalesProfile"]] = relationship(
+        back_populates="customer",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
     projects: Mapped[list[Project]] = relationship(
         back_populates="customer", foreign_keys="Project.customer_id"
     )
@@ -2511,4 +2516,10 @@ from app.models.it_operations import (  # noqa: E402, F401
     SoftwareAssignment,
     SoftwareCatalog,
     SoftwareLicensePool,
+)
+from app.models.sales import (  # noqa: E402, F401
+    CustomerSalesProfile,
+    SalesAccountType,
+    SalesPriority,
+    SalesRelationshipStatus,
 )

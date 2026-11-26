@@ -19,8 +19,10 @@ from app.services.finance.payment_terms_service import (
     DEFAULT_DUE_SOON_DAYS,
     payment_timing_status,
 )
+from app.services.finance.fx_service import locked_inr_per_unit
 from app.services.finance.quote_cash_ledger_service import (
     STATUS_OVER_INVOICED_REQUIRES_REVIEW,
+    _current_revision,
     calculate_awarded_quote_financial_status,
 )
 
@@ -109,6 +111,13 @@ def list_quote_financial_snapshots(
         cash = enrich_quote_financial_snapshot(
             calculate_awarded_quote_financial_status(db, quote)
         )
+        revision = _current_revision(db, quote)
+        inr_per_unit = locked_inr_per_unit(
+            quote.currency_code,
+            revision.quoted_revenue if revision else cash.get("quoted_revenue"),
+            revision.base_quoted_revenue_inr if revision else None,
+            revision.fx_rate if revision else None,
+        )
         out.append(
             {
                 "quote_id": quote.id,
@@ -117,6 +126,7 @@ def list_quote_financial_snapshots(
                 "tool_number": quote.tool_number,
                 "external_quote_number": quote.external_quote_number,
                 "currency_code": quote.currency_code,
+                "inr_per_unit": inr_per_unit,
                 **{k: cash[k] for k in cash if k not in {"invoice_lines", "payment_lines", "hours"}},
                 "invoice_lines": cash.get("invoice_lines") or [],
                 "payment_lines": cash.get("payment_lines") or [],
@@ -124,6 +134,12 @@ def list_quote_financial_snapshots(
             }
         )
     return out
+
+
+def _inr(native, rate: Decimal | None) -> Decimal:
+    if rate is None:
+        return Decimal("0.00")
+    return (_d(native) * rate).quantize(Decimal("0.01"))
 
 
 def aggregate_customer_financial_summary(
@@ -148,12 +164,13 @@ def aggregate_customer_financial_summary(
         want_closed = lifecycle == "closed"
         snapshots = [s for s in snapshots if bool(s.get("is_financially_closed")) == want_closed]
 
-    awarded = sum((_d(s.get("awarded_amount")) for s in snapshots), Decimal("0.00"))
-    invoiced = sum((_d(s.get("invoiced_amount")) for s in snapshots), Decimal("0.00"))
-    to_invoice = sum((_d(s.get("remaining_to_invoice")) for s in snapshots), Decimal("0.00"))
-    collected = sum((_d(s.get("paid_amount")) for s in snapshots), Decimal("0.00"))
-    outstanding = sum((_d(s.get("outstanding_amount")) for s in snapshots), Decimal("0.00"))
-    closed_waived = sum((_d(s.get("closed_balance_amount")) for s in snapshots), Decimal("0.00"))
+    awarded = sum((_inr(s.get("awarded_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    invoiced = sum((_inr(s.get("invoiced_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    to_invoice = sum((_inr(s.get("remaining_to_invoice"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    collected = sum((_inr(s.get("paid_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    outstanding = sum((_inr(s.get("outstanding_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    closed_waived = sum((_inr(s.get("closed_balance_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    unconverted = [s for s in snapshots if s.get("inr_per_unit") is None]
 
     # Project counts (unique project_ids; quotes without project count as separate keys)
     project_ids = {s.get("project_id") for s in snapshots if s.get("project_id")}
@@ -177,8 +194,8 @@ def aggregate_customer_financial_summary(
             key, {"count": 0, "awarded": Decimal("0.00"), "outstanding": Decimal("0.00")}
         )
         bucket["count"] += 1
-        bucket["awarded"] += _d(s.get("awarded_amount"))
-        bucket["outstanding"] += _d(s.get("outstanding_amount"))
+        bucket["awarded"] += _inr(s.get("awarded_amount"), s.get("inr_per_unit"))
+        bucket["outstanding"] += _inr(s.get("outstanding_amount"), s.get("inr_per_unit"))
 
     # Receivable aging from invoice lines (FIFO paid)
     aging = {
@@ -195,28 +212,33 @@ def aggregate_customer_financial_summary(
     }
     terms_counts: dict[str, int] = {}
     invoice_rows: list[dict] = []
+    unconverted_invoice_count = 0
 
     for s in snapshots:
         allocations = allocate_invoice_outstanding(
             list(s.get("invoice_lines") or []), _d(s.get("paid_amount"))
         )
+        rate = s.get("inr_per_unit")
         for alloc in allocations:
             line = alloc["invoice_line"]
-            ostand = alloc["outstanding"]
+            ostand_native = alloc["outstanding"]
+            ostand = _inr(ostand_native, rate)
+            if rate is None and ostand_native > 0:
+                unconverted_invoice_count += 1
             terms_label = getattr(line, "payment_terms", None) or "Unknown"
             terms_counts[terms_label] = terms_counts.get(terms_label, 0) + 1
             timing = payment_timing_status(
                 due_date=getattr(line, "due_date", None),
-                outstanding=ostand,
+                outstanding=ostand_native,
                 invoiced=alloc["invoice_amount"],
                 paid=alloc["paid_amount"],
                 today=today,
                 due_soon_days=due_soon_days,
             )
             bucket = timing["aging_bucket"]
-            if bucket in aging:
+            if rate is not None and bucket in aging:
                 aging[bucket] += ostand
-            if ostand > 0:
+            if rate is not None and ostand > 0:
                 if timing["payment_timing_status"] == "OVERDUE":
                     aging["overdue"] += ostand
                 elif timing["payment_timing_status"] == "DUE_SOON":
@@ -237,9 +259,11 @@ def aggregate_customer_financial_summary(
                     "payment_terms": getattr(line, "payment_terms", None),
                     "payment_terms_days": getattr(line, "payment_terms_days", None),
                     "payment_terms_source": getattr(line, "payment_terms_source", None),
+                    "currency_code": s.get("currency_code"),
                     "invoice_amount": alloc["invoice_amount"],
                     "paid_amount": alloc["paid_amount"],
-                    "outstanding": ostand,
+                    "outstanding": ostand_native,
+                    "outstanding_inr": ostand if rate is not None else None,
                     **timing,
                 }
             )
@@ -270,8 +294,9 @@ def aggregate_customer_financial_summary(
         schedule = None
         if quote_obj is not None:
             schedule = summarize_quote_payment_schedule(db, quote=quote_obj, as_of=today)
-            future_ms += _d(schedule.get("future_milestone_amount"))
-            ready_ms += _d(schedule.get("ready_to_invoice_amount"))
+            future_ms += _inr(schedule.get("future_milestone_amount"), s.get("inr_per_unit"))
+            ready_ms += _inr(schedule.get("ready_to_invoice_amount"), s.get("inr_per_unit"))
+        rate = s.get("inr_per_unit")
         quotes_out.append(
             {
                 "quote_id": str(s["quote_id"]),
@@ -279,11 +304,19 @@ def aggregate_customer_financial_summary(
                 "project_name": project.part_description if project else None,
                 "tool_number": s.get("tool_number"),
                 "external_quote_number": s.get("external_quote_number"),
+                "currency_code": s.get("currency_code"),
+                "reporting_currency": "INR",
+                "conversion_available": rate is not None,
                 "awarded": _d(s.get("awarded_amount")),
+                "awarded_inr": _inr(s.get("awarded_amount"), rate) if rate is not None else None,
                 "invoiced": _d(s.get("invoiced_amount")),
+                "invoiced_inr": _inr(s.get("invoiced_amount"), rate) if rate is not None else None,
                 "to_invoice": _d(s.get("remaining_to_invoice")),
+                "to_invoice_inr": _inr(s.get("remaining_to_invoice"), rate) if rate is not None else None,
                 "paid": _d(s.get("paid_amount")),
+                "paid_inr": _inr(s.get("paid_amount"), rate) if rate is not None else None,
                 "outstanding": _d(s.get("outstanding_amount")),
+                "outstanding_inr": _inr(s.get("outstanding_amount"), rate) if rate is not None else None,
                 "invoice_percentage": s.get("invoice_percentage"),
                 "collection_percentage": s.get("collection_percentage"),
                 "financial_status": s.get("financial_status"),
@@ -360,6 +393,19 @@ def aggregate_customer_financial_summary(
         "default_currency_code": getattr(customer, "default_currency_code", None),
         "tax_registration_number": getattr(customer, "tax_registration_number", None),
         "as_of": today.isoformat(),
+        "reporting_currency": "INR",
+        "conversion_method": "locked_quote_revision_rate",
+        "unconverted_quote_count": len(unconverted),
+        "unconverted_quotes": [
+            {
+                "quote_id": str(s["quote_id"]),
+                "external_quote_number": s.get("external_quote_number"),
+                "currency_code": s.get("currency_code"),
+                "awarded": _d(s.get("awarded_amount")),
+            }
+            for s in unconverted
+        ],
+        "unconverted_invoice_count": unconverted_invoice_count,
         "lifecycle_filter": lifecycle,
         "totals": {
             "awarded": awarded,
@@ -409,28 +455,38 @@ def project_financial_summary(
         db, team_id=team_id, project_id=project_id
     )
     closed = bool(snapshots) and all(s.get("is_financially_closed") for s in snapshots)
+    unconverted = [s for s in snapshots if s.get("inr_per_unit") is None]
     return {
         "project_id": str(project_id),
         "project_name": project.part_description if project else None,
         "customer_id": str(project.customer_id) if project else None,
+        "reporting_currency": "INR",
         "is_financially_closed": closed,
         "finance_lifecycle": "closed" if closed else "active",
         "quote_count": len(snapshots),
-        "awarded": sum((_d(s.get("awarded_amount")) for s in snapshots), Decimal("0.00")),
-        "invoiced": sum((_d(s.get("invoiced_amount")) for s in snapshots), Decimal("0.00")),
+        "unconverted_quote_count": len(unconverted),
+        "awarded": sum((_inr(s.get("awarded_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
+        "invoiced": sum((_inr(s.get("invoiced_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
         "to_be_invoiced": sum(
-            (_d(s.get("remaining_to_invoice")) for s in snapshots), Decimal("0.00")
+            (_inr(s.get("remaining_to_invoice"), s.get("inr_per_unit")) for s in snapshots),
+            Decimal("0.00"),
         ),
-        "collected": sum((_d(s.get("paid_amount")) for s in snapshots), Decimal("0.00")),
+        "collected": sum((_inr(s.get("paid_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
         "outstanding": sum(
-            (_d(s.get("outstanding_amount")) for s in snapshots), Decimal("0.00")
+            (_inr(s.get("outstanding_amount"), s.get("inr_per_unit")) for s in snapshots),
+            Decimal("0.00"),
         ),
         "quotes": [
             {
                 "quote_id": str(s["quote_id"]),
+                "currency_code": s.get("currency_code"),
+                "conversion_available": s.get("inr_per_unit") is not None,
                 "financial_status": s.get("financial_status"),
                 "is_financially_closed": s.get("is_financially_closed"),
                 "awarded": _d(s.get("awarded_amount")),
+                "awarded_inr": _inr(s.get("awarded_amount"), s.get("inr_per_unit"))
+                if s.get("inr_per_unit") is not None
+                else None,
                 "outstanding": _d(s.get("outstanding_amount")),
                 "remaining_to_invoice": _d(s.get("remaining_to_invoice")),
             }

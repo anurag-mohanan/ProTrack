@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.finance import Quote
 from app.models.models import Customer, Project
 from app.services.finance.customer_financial_service import allocate_invoice_outstanding
+from app.services.finance.fx_service import locked_inr_per_unit
 from app.services.finance.payment_terms_service import (
     DEFAULT_DUE_SOON_DAYS,
     payment_timing_status,
 )
-from app.services.finance.quote_cash_ledger_service import summarize_quote_cash
+from app.services.finance.quote_cash_ledger_service import _current_revision, summarize_quote_cash
 
 
 def _d(value) -> Decimal:
@@ -77,11 +78,26 @@ def build_receivables_aging(
     not_yet_due_total = Decimal("0.00")
     due_soon_total = Decimal("0.00")
     due_today_total = Decimal("0.00")
+    unconverted_quotes = 0
+
+    def _report(native: Decimal, rate: Decimal | None) -> Decimal | None:
+        if rate is None:
+            return None
+        return (native * rate).quantize(Decimal("0.01"))
 
     for quote in db.scalars(stmt).all():
         cash = summarize_quote_cash(db, quote)
         if _d(cash["balance_due"]) <= 0:
             continue
+        revision = _current_revision(db, quote)
+        rate = locked_inr_per_unit(
+            quote.currency_code,
+            revision.quoted_revenue if revision else cash["quoted_revenue"],
+            revision.base_quoted_revenue_inr if revision else None,
+            revision.fx_rate if revision else None,
+        )
+        if rate is None:
+            unconverted_quotes += 1
         customer = db.get(Customer, quote.customer_id) if quote.customer_id else None
         project = db.get(Project, quote.project_id) if quote.project_id else None
         allocations = allocate_invoice_outstanding(
@@ -98,10 +114,12 @@ def build_receivables_aging(
                 today=today,
                 due_soon_days=due_soon_days,
             )
-            ostand = _d(cash["balance_due"])
-            total_outstanding += ostand
-            buckets["aging_unavailable"] += ostand
-            buckets["0_30"] += ostand  # unknown due date → legacy catch-all
+            ostand_native = _d(cash["balance_due"])
+            ostand = _report(ostand_native, rate)
+            if ostand is not None:
+                total_outstanding += ostand
+                buckets["aging_unavailable"] += ostand
+                buckets["0_30"] += ostand
             rows_out.append(
                 {
                     "quote_id": str(quote.id),
@@ -115,9 +133,12 @@ def build_receivables_aging(
                     "due_date": None,
                     "payment_terms": None,
                     "payment_terms_days": None,
+                    "currency_code": quote.currency_code,
                     "invoice_amount": _d(cash["total_invoiced"]),
                     "paid_amount": _d(cash["total_paid"]),
-                    "outstanding": ostand,
+                    "outstanding": ostand if ostand is not None else ostand_native,
+                    "outstanding_inr": ostand,
+                    "conversion_available": rate is not None,
                     "payment_status": cash.get("payment_status"),
                     "days_outstanding": max(0, (today - quote.invoiced_date).days),
                     "days_overdue": timing.get("days_overdue"),
@@ -129,47 +150,50 @@ def build_receivables_aging(
             continue
 
         for alloc in allocations:
-            ostand = alloc["outstanding"]
-            if ostand <= 0:
+            ostand_native = alloc["outstanding"]
+            if ostand_native <= 0:
                 continue
+            ostand = _report(ostand_native, rate)
             line = alloc["invoice_line"]
             timing = payment_timing_status(
                 due_date=getattr(line, "due_date", None),
-                outstanding=ostand,
+                outstanding=ostand_native,
                 invoiced=alloc["invoice_amount"],
                 paid=alloc["paid_amount"],
                 today=today,
                 due_soon_days=due_soon_days,
             )
             bucket = timing["aging_bucket"]
-            if bucket in buckets:
-                buckets[bucket] += ostand
+            reported = ostand if ostand is not None else Decimal("0.00")
+            if rate is not None and bucket in buckets:
+                buckets[bucket] += reported
             pts = timing["payment_timing_status"]
-            if pts == "DUE_SOON":
-                due_soon_total += ostand
-                not_yet_due_total += ostand  # still future-dated
-                buckets["0_30"] += ostand
-            elif pts == "NOT_YET_DUE":
-                not_yet_due_total += ostand
-                buckets["0_30"] += ostand
-            elif pts == "DUE_TODAY":
-                due_today_total += ostand
-                buckets["0_30"] += ostand
-            elif pts == "OVERDUE" or bucket.endswith("_overdue"):
-                overdue_total += ostand
+            if rate is not None and pts == "DUE_SOON":
+                due_soon_total += reported
+                not_yet_due_total += reported  # still future-dated
+                buckets["0_30"] += reported
+            elif rate is not None and pts == "NOT_YET_DUE":
+                not_yet_due_total += reported
+                buckets["0_30"] += reported
+            elif rate is not None and pts == "DUE_TODAY":
+                due_today_total += reported
+                buckets["0_30"] += reported
+            elif rate is not None and (pts == "OVERDUE" or bucket.endswith("_overdue")):
+                overdue_total += reported
                 if bucket == "1_30_overdue":
-                    buckets["0_30"] += ostand
+                    buckets["0_30"] += reported
                 elif bucket == "31_60_overdue":
-                    buckets["31_60"] += ostand
+                    buckets["31_60"] += reported
                 elif bucket == "61_90_overdue":
-                    buckets["61_90"] += ostand
+                    buckets["61_90"] += reported
                 elif bucket == "90_plus_overdue":
-                    buckets["90_plus"] += ostand
-            elif bucket == "aging_unavailable":
-                buckets["aging_unavailable"] += ostand
-                buckets["0_30"] += ostand
+                    buckets["90_plus"] += reported
+            elif rate is not None and bucket == "aging_unavailable":
+                buckets["aging_unavailable"] += reported
+                buckets["0_30"] += reported
 
-            total_outstanding += ostand
+            if rate is not None:
+                total_outstanding += reported
             invoice_date = line.line_date
             rows_out.append(
                 {
@@ -186,9 +210,12 @@ def build_receivables_aging(
                     "payment_terms": getattr(line, "payment_terms", None),
                     "payment_terms_days": getattr(line, "payment_terms_days", None),
                     "payment_terms_source": getattr(line, "payment_terms_source", None),
+                    "currency_code": quote.currency_code,
                     "invoice_amount": alloc["invoice_amount"],
                     "paid_amount": alloc["paid_amount"],
-                    "outstanding": ostand,
+                    "outstanding": reported if rate is not None else ostand_native,
+                    "outstanding_inr": ostand,
+                    "conversion_available": rate is not None,
                     "payment_status": cash.get("payment_status"),
                     "days_outstanding": (
                         max(0, (today - invoice_date).days) if invoice_date else None
@@ -209,6 +236,8 @@ def build_receivables_aging(
 
     return {
         "as_of": today.isoformat(),
+        "reporting_currency": "INR",
+        "unconverted_quote_count": unconverted_quotes,
         "due_soon_days": due_soon_days,
         "total_outstanding": total_outstanding.quantize(Decimal("0.01")),
         "not_yet_due": not_yet_due_total.quantize(Decimal("0.01")),

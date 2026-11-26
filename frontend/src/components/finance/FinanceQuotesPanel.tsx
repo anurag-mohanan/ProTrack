@@ -161,6 +161,23 @@ const emptyManual: ManualQuoteForm = {
   customerPoNumber: '',
 };
 
+function reportingInr(
+  native: unknown,
+  quoted: unknown,
+  baseInr: unknown,
+  currency: string | null | undefined,
+): number | null {
+  const code = (currency || 'INR').toUpperCase();
+  const amount = toFiniteNumber(native);
+  if (code === 'INR') return amount;
+  const quotedAmount = toFiniteNumber(quoted);
+  const base = toFiniteNumber(baseInr);
+  if (quotedAmount > 0 && base > 0 && base !== quotedAmount) {
+    return (amount / quotedAmount) * base;
+  }
+  return null;
+}
+
 export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
   const { showSuccess, showError } = useToast();
   const queryClient = useQueryClient();
@@ -438,43 +455,24 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
   const quotesAll = quotesStatsQuery.data ?? [];
   const filteredQuotes = quotesQuery.data ?? [];
   const quoteStats = useMemo(() => {
-    const awardedValue = quotesAll.reduce(
-      (s, q) => s + toFiniteNumber(q.base_quoted_revenue_inr ?? q.quoted_revenue),
-      0,
-    );
-    const totalInvoiced = quotesAll.reduce((s, q) => {
-      const invoiced = toFiniteNumber(q.total_invoiced);
-      const quoted = toFiniteNumber(q.quoted_revenue);
-      const base = toFiniteNumber(q.base_quoted_revenue_inr);
-      if (quoted > 0 && base > 0) return s + (invoiced / quoted) * base;
-      return s + invoiced;
-    }, 0);
-    const totalPaid = quotesAll.reduce((s, q) => {
-      const paid = toFiniteNumber(q.total_paid);
-      const quoted = toFiniteNumber(q.quoted_revenue);
-      const base = toFiniteNumber(q.base_quoted_revenue_inr);
-      if (quoted > 0 && base > 0) return s + (paid / quoted) * base;
-      return s + paid;
-    }, 0);
-    const toInvoice = quotesAll.reduce((s, q) => {
-      const remaining = toFiniteNumber(q.remaining_to_invoice);
-      const quoted = toFiniteNumber(q.quoted_revenue);
-      const base = toFiniteNumber(q.base_quoted_revenue_inr);
-      if (quoted > 0 && base > 0) return s + (remaining / quoted) * base;
-      return s + remaining;
-    }, 0);
-    const unpaidReceivable = quotesAll.reduce((s, q) => {
-      const balance = toFiniteNumber(q.balance_due);
-      if (balance <= 0) return s;
-      const quoted = toFiniteNumber(q.quoted_revenue);
-      const base = toFiniteNumber(q.base_quoted_revenue_inr);
-      if (quoted > 0 && base > 0) return s + (balance / quoted) * base;
-      return s + balance;
-    }, 0);
+    const inrOf = (q: QuoteRow, native: unknown) =>
+      reportingInr(native, q.quoted_revenue, q.base_quoted_revenue_inr, q.currency_code);
+    const sumInr = (rows: QuoteRow[], pick: (q: QuoteRow) => unknown) =>
+      rows.reduce((s, q) => {
+        const value = inrOf(q, pick(q));
+        return value == null ? s : s + value;
+      }, 0);
+    const awardedValue = sumInr(quotesAll, (q) => q.quoted_revenue);
+    const totalInvoiced = sumInr(quotesAll, (q) => q.total_invoiced);
+    const totalPaid = sumInr(quotesAll, (q) => q.total_paid);
+    const toInvoice = sumInr(quotesAll, (q) => q.remaining_to_invoice);
+    const unpaidReceivable = sumInr(quotesAll, (q) => q.balance_due);
     const byStatus = (status: string) =>
       quotesAll.filter((q) => (q.financial_status || '') === status);
-    const sumAwarded = (rows: QuoteRow[]) =>
-      rows.reduce((s, q) => s + toFiniteNumber(q.base_quoted_revenue_inr ?? q.quoted_revenue), 0);
+    const sumAwarded = (rows: QuoteRow[]) => sumInr(rows, (q) => q.quoted_revenue);
+    const unconvertedCount = quotesAll.filter(
+      (q) => inrOf(q, q.quoted_revenue) == null && toFiniteNumber(q.quoted_revenue) > 0,
+    ).length;
     const notInvoicedRows = byStatus('not_invoiced');
     const partialPaidRows = byStatus('partially_invoiced_paid');
     const partialPendingRows = byStatus('partially_invoiced_payment_pending');
@@ -512,6 +510,7 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
       overInvoiced: overRows.length,
       mixedFx: currencies.size > 1,
       currencyCount: currencies.size,
+      unconvertedCount,
     };
   }, [quotesAll]);
 
@@ -602,6 +601,13 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
             ) : null}
             {quoteStats.mixedFx ? (
               <Chip size="small" color="info" label="Mixed FX → base INR" />
+            ) : null}
+            {quoteStats.unconvertedCount > 0 ? (
+              <Chip
+                size="small"
+                color="warning"
+                label={`${quoteStats.unconvertedCount} excluded — no locked rate`}
+              />
             ) : null}
             {quoteStats.missingDate > 0 ? (
               <Chip
@@ -1100,8 +1106,8 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
           title={`Customer: ${customerSummaryQuery.data.customer_name || 'Selected'}`}
           subtitle={
             lifecycleFilter === 'all'
-              ? 'Overall customer financial totals from the central Finance calculation.'
-              : `Filtered results (${lifecycleFilter} finance lifecycle).`
+              ? 'Overall customer totals in INR, converted once at each quote’s locked rate.'
+              : `Filtered results (${lifecycleFilter} finance lifecycle), in INR at each quote’s locked rate.`
           }
         >
           <Grid container spacing={1.5}>
@@ -1146,6 +1152,13 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
             {' · '}
             Overdue: {financeMoney(customerSummaryQuery.data.receivables?.overdue, 'INR')}
           </Typography>
+          {(customerSummaryQuery.data.unconverted_quote_count ?? 0) > 0 ? (
+            <Typography variant="caption" color="warning.main" sx={{ mt: 0.5, display: 'block' }}>
+              {customerSummaryQuery.data.unconverted_quote_count} quote
+              {customerSummaryQuery.data.unconverted_quote_count === 1 ? '' : 's'} excluded from
+              these INR totals because no exchange rate is locked. Original amounts are unchanged.
+            </Typography>
+          ) : null}
         </FinanceSection>
       ) : null}
 

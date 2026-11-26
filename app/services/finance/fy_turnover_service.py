@@ -48,14 +48,19 @@ def _current_revision(db: Session, quote: Quote) -> QuoteRevision | None:
     )
 
 
-def _quote_fx_to_inr(revision: QuoteRevision | None) -> Decimal:
+def _quote_fx_to_inr(quote: Quote, revision: QuoteRevision | None) -> Decimal | None:
+    from app.services.finance.fx_service import locked_inr_per_unit
+
     if revision is None:
-        return Decimal("1")
-    quoted = _d(revision.quoted_revenue)
-    base = _d(revision.base_quoted_revenue_inr)
-    if quoted > 0 and base > 0:
-        return (base / quoted).quantize(Decimal("0.00000001"))
-    return Decimal("1")
+        if (quote.currency_code or "INR").upper() == "INR":
+            return Decimal("1")
+        return None
+    return locked_inr_per_unit(
+        quote.currency_code,
+        revision.quoted_revenue,
+        revision.base_quoted_revenue_inr,
+        revision.fx_rate,
+    )
 
 
 def quote_ledger_inr(db: Session, quote: Quote) -> dict:
@@ -69,7 +74,7 @@ def quote_ledger_inr(db: Session, quote: Quote) -> dict:
     from app.services.finance.plan_sales_from_quotes_service import effective_quoted_date
 
     revision = _current_revision(db, quote)
-    fx = _quote_fx_to_inr(revision)
+    fx = _quote_fx_to_inr(quote, revision)
     invoices: list[tuple[date, Decimal]] = []
     payments: list[tuple[date, Decimal]] = []
     cash: dict | None = None
@@ -80,35 +85,56 @@ def quote_ledger_inr(db: Session, quote: Quote) -> dict:
             cash = summarize_quote_cash(db, quote, revision=revision)
         return cash
 
+    if fx is None:
+        return {
+            "invoices": [],
+            "payments": [],
+            "outstanding_inr": Decimal("0.00"),
+            "awarded_inr": Decimal("0.00"),
+            "awarded_on": None,
+            "currency_code": quote.currency_code,
+            "conversion_excluded": True,
+        }
+
     invoice_lines = list(quote.invoice_lines or [])
     payment_lines = list(quote.payment_lines or [])
     if invoice_lines:
-        invoices = [(line.line_date, _d(line.amount) * fx) for line in invoice_lines if line.line_date]
+        invoices = [
+            (line.line_date, (_d(line.amount) * fx).quantize(Decimal("0.01")))
+            for line in invoice_lines
+            if line.line_date
+        ]
     elif quote.is_invoiced and quote.invoiced_date is not None:
         # Legacy flag-only invoice: recognize full contracted revenue on invoiced_date.
         amount = _d(summary()["total_invoiced"])
         if amount <= 0 and revision is not None:
             amount = _d(revision.quoted_revenue)
         if amount > 0:
-            invoices = [(quote.invoiced_date, amount * fx)]
+            invoices = [(quote.invoiced_date, (amount * fx).quantize(Decimal("0.01")))]
     if payment_lines:
-        payments = [(line.line_date, _d(line.amount) * fx) for line in payment_lines if line.line_date]
+        payments = [
+            (line.line_date, (_d(line.amount) * fx).quantize(Decimal("0.01")))
+            for line in payment_lines
+            if line.line_date
+        ]
     elif quote.is_paid and quote.paid_date is not None:
         amount = _d(summary()["total_paid"])
         if amount <= 0 and revision is not None:
             amount = _d(revision.quoted_revenue)
         if amount > 0:
-            payments = [(quote.paid_date, amount * fx)]
+            payments = [(quote.paid_date, (amount * fx).quantize(Decimal("0.01")))]
 
     base = _d(revision.base_quoted_revenue_inr) if revision else Decimal("0")
     quoted = _d(revision.quoted_revenue) if revision else Decimal("0")
+    awarded_inr = base if base > 0 else (quoted * fx).quantize(Decimal("0.01"))
     return {
         "invoices": invoices,
         "payments": payments,
-        "outstanding_inr": _d(summary()["balance_due"]) * fx,
-        "awarded_inr": base if base > 0 else quoted,
+        "outstanding_inr": (_d(summary()["balance_due"]) * fx).quantize(Decimal("0.01")),
+        "awarded_inr": awarded_inr,
         "awarded_on": effective_quoted_date(quote, revision),
         "currency_code": quote.currency_code,
+        "conversion_excluded": False,
     }
 
 
@@ -142,8 +168,12 @@ def build_fy_turnover_control(
         stmt = stmt.where(Quote.team_id == team_id)
 
     outstanding = Decimal("0.00")
+    excluded = 0
     for quote in db.scalars(stmt).all():
         ledger = quote_ledger_inr(db, quote)
+        if ledger.get("conversion_excluded"):
+            excluded += 1
+            continue
         for when, amount in ledger["invoices"]:
             idx = month_index_for_date(fy_start, when)
             if idx is not None:
@@ -253,6 +283,7 @@ def build_fy_turnover_control(
             else None
         ),
         "outstanding_receivables_inr": outstanding.quantize(Decimal("0.01")),
+        "excluded_unconverted_quotes": excluded,
         "months": months_out,
         "method_notes": {
             "turnover": (
@@ -266,6 +297,12 @@ def build_fy_turnover_control(
             "average_monthly_billing": (
                 "FYTD turnover ÷ elapsed months in the financial year, "
                 "including months with zero billing."
+            ),
+            "fx": (
+                "Each quote is converted once at the rate locked on its current revision "
+                "(INR equivalent ÷ original amount, or an explicit rate above 1). "
+                "INR quotes use 1. A foreign quote with no locked rate is excluded "
+                "and counted in excluded_unconverted_quotes. Amounts are not summed across currencies first."
             ),
         },
     }

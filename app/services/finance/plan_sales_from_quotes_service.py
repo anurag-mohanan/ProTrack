@@ -17,6 +17,7 @@ from app.services.finance.annual_plan_service import (
     apply_quarter_amount,
     get_plan,
 )
+from app.services.finance.fx_service import locked_inr_amount
 from app.services.finance.renewal_budget_service import fy_quarter_index
 
 
@@ -89,7 +90,13 @@ def sync_sales_from_awarded_quotes(
             skipped_outside_fy += 1
             continue
 
-        revenue = _q(revision.base_quoted_revenue_inr if revision else 0)
+        revenue = locked_inr_amount(
+            quote.currency_code,
+            revision.quoted_revenue if revision else 0,
+            revision.base_quoted_revenue_inr if revision else 0,
+            revision.fx_rate if revision else None,
+        )
+        revenue = _q(revenue or 0)
         if revenue <= 0:
             zero_revenue += 1
             continue

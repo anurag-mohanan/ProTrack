@@ -25,6 +25,8 @@ import { AdminDeleteButton } from '../../components/admin/AdminDeleteButton';
 import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../api/client';
 import { contactsApi, customersApi } from '../../api/resources';
+import { salesProfileApi, type SalesLookups, type SalesProfileSummary } from '../../api/salesProfile';
+import { CustomerSalesSection } from '../../components/customers/CustomerSalesSection';
 import { fetchTeams, fetchWorkingModels } from '../../api/lookups';
 import { fetchProjectTemplates, fetchProjectTypes } from '../../api/projectTemplates';
 import { ensureArray } from '../../types/pagination';
@@ -53,7 +55,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useOpenCreateFromQuery } from '../../hooks/useOpenCreateFromQuery';
 import { formatCellValue, formatDateTime } from '../../utils/format';
 import { optionalString, optionalUuid, validateRequiredFields } from '../../utils/formValues';
-import { canDeleteRecords } from '../../utils/permissions';
+import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canConfigureSalesLookups } from '../../utils/permissions';
 import { useAuth } from '../../context/AuthContext';
 import { DATA_GRID_ACTIONS_COLUMN_WIDTH } from '../../theme/componentStyles';
 
@@ -113,7 +115,9 @@ const CUSTOMER_SECTION_STORAGE_KEY = 'protrack:sections:customer-form';
 
 export default function CustomersPage() {
   const { user } = useAuth();
+  const access = accessContextFromUser(user);
   const isAdmin = canDeleteRecords(user?.role_name ?? '');
+  const showSales = canViewSalesProfile(access);
   const { showSuccess, showError } = useToast();
   const queryClient = useQueryClient();
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -124,6 +128,13 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [salesType, setSalesType] = useState('');
+  const [salesStatus, setSalesStatus] = useState('');
+  const [salesOwner, setSalesOwner] = useState('');
+  const [salesPriority, setSalesPriority] = useState('');
+  const [salesLookups, setSalesLookups] = useState<SalesLookups | null>(null);
+  const [salesOwners, setSalesOwners] = useState<Array<{ id: string; name: string }>>([]);
+  const [salesSummaries, setSalesSummaries] = useState<Record<string, SalesProfileSummary>>({});
   const debouncedSearch = useDebouncedValue(search);
   const [formOpen, setFormOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -151,11 +162,36 @@ export default function CustomersPage() {
     return counts;
   }, [contacts]);
 
+  const handleCustomerPage = useCallback(
+    ({ items }: { items: Customer[] }) => {
+      if (!showSales) return;
+      const ids = items.map((item) => item.id);
+      if (ids.length === 0) {
+        setSalesSummaries({});
+        return;
+      }
+      void salesProfileApi
+        .summaries(ids)
+        .then((rows) => {
+          const next: Record<string, SalesProfileSummary> = {};
+          rows.forEach((row) => {
+            next[row.customer_id] = row;
+          });
+          setSalesSummaries(next);
+        })
+        .catch(() => setSalesSummaries({}));
+    },
+    [showSales],
+  );
   const listFilters = useMemo(() => {
     const params: Record<string, string> = {};
     if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (showSales && salesType) params.sales_account_type_id = salesType;
+    if (showSales && salesStatus) params.sales_relationship_status_id = salesStatus;
+    if (showSales && salesOwner) params.sales_owner_user_id = salesOwner;
+    if (showSales && salesPriority) params.sales_priority_id = salesPriority;
     return params;
-  }, [debouncedSearch]);
+  }, [debouncedSearch, salesOwner, salesPriority, salesStatus, salesType, showSales]);
 
   const refreshCustomers = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -192,6 +228,12 @@ export default function CustomersPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!showSales) return;
+    void salesProfileApi.lookups().then(setSalesLookups).catch(() => setSalesLookups(null));
+    void salesProfileApi.owners().then(setSalesOwners).catch(() => setSalesOwners([]));
+  }, [showSales]);
 
   const openCreate = () => {
     setEditingCustomer(null);
@@ -369,35 +411,71 @@ export default function CustomersPage() {
       width: 130,
       valueFormatter: (value) => formatDateTime(value as string | undefined),
     },
-    {
-      field: 'actions',
-      headerName: '',
-      width: isAdmin ? DATA_GRID_ACTIONS_COLUMN_WIDTH + 40 : DATA_GRID_ACTIONS_COLUMN_WIDTH,
-      sortable: false,
-      filterable: false,
-      renderCell: (params) => (
-        <TableRowActions
-          onEdit={() => openEdit(params.row)}
-          deleteAction={
-            isAdmin ? (
-              <AdminDeleteButton
-                resource="customers"
-                recordId={params.row.id}
-                recordName={params.row.name}
-                onDeleted={() => void loadData()}
-                showArchive
-                showDeactivate={false}
-                onArchive={async () => {
-                  await customersApi.update(params.row.id, { is_active: false });
-                  showSuccess('Customer archived.');
-                  await loadData();
-                }}
+    ...(showSales
+      ? [
+          {
+            field: 'sales_account_type',
+            headerName: 'Account type',
+            width: 150,
+            sortable: false,
+            valueGetter: (_value, row: Customer) =>
+              salesSummaries[row.id]?.account_type_name || '—',
+          },
+          {
+            field: 'sales_relationship',
+            headerName: 'Relationship',
+            width: 160,
+            sortable: false,
+            valueGetter: (_value, row: Customer) =>
+              salesSummaries[row.id]?.relationship_status_name || '—',
+          },
+          {
+            field: 'sales_owner',
+            headerName: 'Sales owner',
+            width: 150,
+            sortable: false,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.owner_name || '—',
+          },
+          {
+            field: 'sales_priority',
+            headerName: 'Priority',
+            width: 120,
+            sortable: false,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.priority_name || '—',
+          },
+        ]
+      : []),
+    ...(isAdmin
+      ? [
+          {
+            field: 'actions',
+            headerName: '',
+            width: DATA_GRID_ACTIONS_COLUMN_WIDTH + 40,
+            sortable: false,
+            filterable: false,
+            renderCell: (params) => (
+              <TableRowActions
+                onEdit={() => openEdit(params.row)}
+                deleteAction={
+                  <AdminDeleteButton
+                    resource="customers"
+                    recordId={params.row.id}
+                    recordName={params.row.name}
+                    onDeleted={() => void loadData()}
+                    showArchive
+                    showDeactivate={false}
+                    onArchive={async () => {
+                      await customersApi.update(params.row.id, { is_active: false });
+                      showSuccess('Customer archived.');
+                      await loadData();
+                    }}
+                  />
+                }
               />
-            ) : undefined
-          }
-        />
-      ),
-    },
+            ),
+          } satisfies GridColDef<Customer>,
+        ]
+      : []),
   ];
 
   if (loading) return <LoadingState message="Loading customers…" />;
@@ -408,9 +486,11 @@ export default function CustomersPage() {
         title="Customers"
         subtitle="Manage customer records and relationships"
         action={
-          <ProsohmButton buttonVariant="primary" startIcon={<AddIcon />} onClick={openCreate}>
-            Create Customer
-          </ProsohmButton>
+          isAdmin ? (
+            <ProsohmButton buttonVariant="primary" startIcon={<AddIcon />} onClick={openCreate}>
+              Create Customer
+            </ProsohmButton>
+          ) : undefined
         }
       />
 
@@ -421,6 +501,38 @@ export default function CustomersPage() {
           onChange={(event) => setSearch(event.target.value)}
           sx={{ minWidth: 280, flex: 1, maxWidth: 480 }}
         />
+        {showSales && salesLookups ? (
+          <>
+            <FormSelect
+              label="Account type"
+              value={salesType}
+              onChange={(event) => setSalesType(String(event.target.value))}
+              options={[{ value: '', label: 'All types' }, ...salesLookups.account_types.map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 180 }}
+            />
+            <FormSelect
+              label="Relationship"
+              value={salesStatus}
+              onChange={(event) => setSalesStatus(String(event.target.value))}
+              options={[{ value: '', label: 'All statuses' }, ...salesLookups.relationship_statuses.map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 180 }}
+            />
+            <FormSelect
+              label="Sales owner"
+              value={salesOwner}
+              onChange={(event) => setSalesOwner(String(event.target.value))}
+              options={[{ value: '', label: 'All owners' }, ...salesOwners.map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 180 }}
+            />
+            <FormSelect
+              label="Priority"
+              value={salesPriority}
+              onChange={(event) => setSalesPriority(String(event.target.value))}
+              options={[{ value: '', label: 'All priorities' }, ...salesLookups.priorities.map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 160 }}
+            />
+          </>
+        ) : null}
       </SearchToolbar>
 
       <ContentCard noPadding>
@@ -432,6 +544,7 @@ export default function CustomersPage() {
           columns={columns}
           pinLeftFields={['name']}
           autoHeight
+          onPageDataChange={handleCustomerPage}
           onRowOpen={(rowId) => {
             setSelectedCustomer((current) =>
               current?.id === rowId ? current : ({ id: rowId } as Customer),
@@ -1016,7 +1129,7 @@ export default function CustomersPage() {
           ) : null
         }
         quickActions={
-          selectedCustomer ? (
+          selectedCustomer && isAdmin ? (
             <DrawerQuickActions>
               <ProsohmButton
                 buttonVariant="outlined"
@@ -1087,6 +1200,31 @@ export default function CustomersPage() {
                 slotProps={{ input: { readOnly: true } }}
               />
             </FormSection>
+            {showSales && selectedCustomer.name ? (
+              <CustomerSalesSection
+                customerId={selectedCustomer.id}
+                customerName={selectedCustomer.name}
+                customerCode={selectedCustomer.code}
+                canCreate={canCreateSalesProfile(access)}
+                canEditNotes={canEditSalesProfile(access)}
+                canAssignOwner={canAssignSalesOwner(access)}
+                canChangeType={canChangeSalesAccountType(access)}
+                canChangeStatus={canChangeSalesRelationshipStatus(access)}
+                canChangePriority={canChangeSalesPriority(access)}
+                canConfigure={canConfigureSalesLookups(access)}
+                onSaved={() => {
+                  void salesProfileApi.summaries([selectedCustomer.id]).then((rows) => {
+                    setSalesSummaries((current) => {
+                      const next = { ...current };
+                      rows.forEach((row) => {
+                        next[row.customer_id] = row;
+                      });
+                      return next;
+                    });
+                  });
+                }}
+              />
+            ) : null}
           </>
         ) : null}
       </RecordDetailDrawer>

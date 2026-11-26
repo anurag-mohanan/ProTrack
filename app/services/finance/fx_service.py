@@ -91,6 +91,49 @@ def resolve_fx_rate(
     return Decimal(str(rate_row.rate))
 
 
+def locked_inr_per_unit(
+    currency_code: str | None,
+    quoted_native: Decimal | int | str | None,
+    base_inr: Decimal | int | str | None,
+    fx_rate: Decimal | int | str | None = None,
+) -> Decimal | None:
+    """Transaction-currency units per one INR, from the rate locked on the quote.
+
+    INR needs no conversion. A foreign amount is converted only when the revision
+    stored a distinct INR equivalent, or an explicit rate above 1. A missing rate
+    is not treated as 1.
+    """
+    code = (currency_code or BASE_CURRENCY).upper()
+    quoted = Decimal(str(quoted_native or 0))
+    base = Decimal(str(base_inr or 0))
+    rate = Decimal(str(fx_rate or 0))
+    if code == BASE_CURRENCY:
+        return Decimal("1")
+    if quoted > 0 and base > 0 and base != quoted:
+        return base / quoted
+    if rate > 1:
+        return rate
+    return None
+
+
+def locked_inr_amount(
+    currency_code: str | None,
+    quoted_native: Decimal | int | str | None,
+    base_inr: Decimal | int | str | None,
+    fx_rate: Decimal | int | str | None = None,
+) -> Decimal | None:
+    """Reporting-currency amount for one transaction, or None when it cannot be converted."""
+    rate = locked_inr_per_unit(currency_code, quoted_native, base_inr, fx_rate)
+    if rate is None:
+        return None
+    base = Decimal(str(base_inr or 0)).quantize(Decimal("0.01"))
+    quoted = Decimal(str(quoted_native or 0)).quantize(Decimal("0.01"))
+    code = (currency_code or BASE_CURRENCY).upper()
+    if base > 0 and (code == BASE_CURRENCY or base != quoted):
+        return base
+    return (quoted * rate).quantize(Decimal("0.01"))
+
+
 def to_base_amount(
     db: Session,
     *,

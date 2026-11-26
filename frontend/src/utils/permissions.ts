@@ -21,7 +21,7 @@ import InventoryRoundedIcon from '@mui/icons-material/InventoryRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import AppsRoundedIcon from '@mui/icons-material/AppsRounded';
 import SmartToyRoundedIcon from '@mui/icons-material/SmartToyRounded';
-import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
+import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
 import type { CurrentUser } from '../types';
 import {
   ALL_MODULES,
@@ -77,6 +77,14 @@ import {
   SPECIAL_REOPEN_PROJECTS,
   SPECIAL_MANAGE_STRATEGY,
   SPECIAL_APPROVE_STRATEGY,
+  SPECIAL_VIEW_SALES_PROFILE,
+  SPECIAL_CREATE_SALES_PROFILE,
+  SPECIAL_EDIT_SALES_PROFILE,
+  SPECIAL_ASSIGN_SALES_OWNER,
+  SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
+  SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
+  SPECIAL_CHANGE_SALES_PRIORITY,
+  SPECIAL_CONFIGURE_SALES_LOOKUPS,
   type ModuleKey,
   type SpecialPermissionKey,
 } from '../config/accessControl';
@@ -236,9 +244,18 @@ const DEFAULT_SPECIAL_BY_ROLE: Record<string, SpecialPermissionKey[]> = {
     SPECIAL_MANAGE_RESOURCE_SHIFTS,
     SPECIAL_ASSIGN_RESOURCE_SHIFTS,
   ],
-  [ROLES.MANAGING_DIRECTOR]: EXECUTIVE_SPECIALS,
+  [ROLES.MANAGING_DIRECTOR]: [...EXECUTIVE_SPECIALS, SPECIAL_VIEW_SALES_PROFILE],
   [ROLES.DIRECTOR_OF_ENGINEERING]: EXECUTIVE_SPECIALS,
-  [ROLES.DIRECTOR_OF_SALES]: EXECUTIVE_SPECIALS,
+  [ROLES.DIRECTOR_OF_SALES]: [
+    ...EXECUTIVE_SPECIALS,
+    SPECIAL_VIEW_SALES_PROFILE,
+    SPECIAL_CREATE_SALES_PROFILE,
+    SPECIAL_EDIT_SALES_PROFILE,
+    SPECIAL_ASSIGN_SALES_OWNER,
+    SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
+    SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
+    SPECIAL_CHANGE_SALES_PRIORITY,
+  ],
   [ROLES.DIRECTOR_OF_HR]: EXECUTIVE_SPECIALS,
   [ROLES.DIRECTOR_OF_ACCOUNTS]: EXECUTIVE_SPECIALS,
   [ROLES.DIRECTOR_OF_IT]: EXECUTIVE_SPECIALS,
@@ -582,6 +599,14 @@ export function resolveSpecialPermissions(ctx: AccessContext): SpecialPermission
     SPECIAL_REOPEN_PROJECTS,
     SPECIAL_MANAGE_STRATEGY,
     SPECIAL_APPROVE_STRATEGY,
+    SPECIAL_VIEW_SALES_PROFILE,
+    SPECIAL_CREATE_SALES_PROFILE,
+    SPECIAL_EDIT_SALES_PROFILE,
+    SPECIAL_ASSIGN_SALES_OWNER,
+    SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
+    SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
+    SPECIAL_CHANGE_SALES_PRIORITY,
+    SPECIAL_CONFIGURE_SALES_LOOKUPS,
   ] as const) {
     if (roleDefaults.includes(perm)) merged.add(perm);
   }
@@ -943,6 +968,38 @@ export function canManageItSoftware(roleNameOrContext: string | AccessContext): 
   return userHasSpecial(ctx, SPECIAL_MANAGE_IT_SOFTWARE);
 }
 
+export function canViewSalesProfile(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_VIEW_SALES_PROFILE);
+}
+
+export function canCreateSalesProfile(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CREATE_SALES_PROFILE);
+}
+
+export function canEditSalesProfile(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_EDIT_SALES_PROFILE);
+}
+
+export function canAssignSalesOwner(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_ASSIGN_SALES_OWNER);
+}
+
+export function canChangeSalesAccountType(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CHANGE_SALES_ACCOUNT_TYPE);
+}
+
+export function canChangeSalesRelationshipStatus(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS);
+}
+
+export function canChangeSalesPriority(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CHANGE_SALES_PRIORITY);
+}
+
+export function canConfigureSalesLookups(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CONFIGURE_SALES_LOOKUPS);
+}
+
 export function getMainNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
   const ctx = toAccessContext(roleNameOrContext);
   if (isPlanningBoardRole(ctx.role_name)) {
@@ -970,7 +1027,11 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
     path: item.path,
     icon: item.icon,
     label: typeof item.label === 'function' ? item.label(ctx) : item.label,
-  }));
+  })).concat(
+    canViewSalesProfile(ctx) && !canAccessAdministration(ctx)
+      ? [{ module: MODULE_DASHBOARD, path: '/customers', icon: BusinessRoundedIcon, label: 'Customers' }]
+      : [],
+  );
 }
 
 function buildSectionNavItems(

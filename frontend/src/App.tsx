@@ -38,6 +38,8 @@ import {
   canViewResourcePlanning,
   canViewWorkload,
   canViewOrganizationChart,
+  canViewSalesProfile,
+  canAccessAdministration,
   ROLES,
 } from './utils/permissions';
 import { ModuleRoute } from './routes/ModuleRoute';
@@ -298,6 +300,19 @@ function AdminDiagnosticsRoute() {
   );
 }
 
+function CustomerWorkspaceRoute() {
+  const { user } = useAuth();
+  const access = accessContextFromUser(user);
+  if (!canViewSalesProfile(access) && !canAccessAdministration(access)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return (
+    <Suspense fallback={<LoadingState message="Loading customers…" />}>
+      <CustomersAdminPage />
+    </Suspense>
+  );
+}
+
 function LazyAdminPage({ children }: { children: ReactNode }) {
   return (
     <LazyAdmin>
@@ -333,6 +348,7 @@ export default function App() {
                     </Route>
                     <Route element={<MainLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/customers" element={<CustomerWorkspaceRoute />} />
                     <Route element={<ModuleRoute module={MODULE_ARCHIVED_PROJECTS} redirectTo="/projects" />}>
                       <Route path="/projects/archived" element={<ArchivedProjectsPage />} />
                     </Route>

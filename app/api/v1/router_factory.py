@@ -35,6 +35,10 @@ class EmptyFilters(BaseModel):
 class CustomerFilters(BaseModel):
     search: str | None = None
     is_active: bool | None = None
+    sales_account_type_id: UUID | None = None
+    sales_relationship_status_id: UUID | None = None
+    sales_owner_user_id: UUID | None = None
+    sales_priority_id: UUID | None = None
 
 
 class ContactFilters(BaseModel):

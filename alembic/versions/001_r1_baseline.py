@@ -37,6 +37,18 @@ def upgrade() -> None:
             "SQLite keeps using startup schema sync and is not migrated by this revision."
         )
     Base.metadata.create_all(bind=bind)
+    # Policies call this function. Revision 003 replaces the body with the
+    # bind-table lookup. A new database has to be able to create the policies
+    # before that revision runs.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION public.protrack_active_tenant()
+        RETURNS uuid
+        LANGUAGE sql
+        STABLE
+        AS $$ SELECT NULL::uuid $$
+        """
+    )
     apply_rls_policies(bind)
     grant_runtime_privileges(bind)
 

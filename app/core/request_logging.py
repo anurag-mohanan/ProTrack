@@ -12,9 +12,85 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.request_context import set_request_context, set_tenant_id
-from app.models.commercial import PROSOHM_TENANT_ID
+from app.db.tenant_filter import isolated_request_tenant, without_tenant_filter
 
 logger = logging.getLogger("protrack.api")
+
+
+def _header_tenant_matches(request: Request, tenant_id) -> bool:
+    header_tenant = (request.headers.get("x-tenant-id") or "").strip()
+    if not header_tenant:
+        return True
+    from uuid import UUID
+
+    try:
+        requested = UUID(header_tenant)
+    except ValueError:
+        return False
+    return requested == tenant_id
+
+
+def _bind_authenticated_tenant(request: Request) -> None:
+    """Set tenant on the request task before route code runs in a worker thread.
+
+    ContextVar changes made inside a sync dependency do not reach the route.
+    The tenant is taken from the user or API key, never from X-Tenant-Id.
+    A token tenant that does not match the user is left unset so auth rejects it.
+    On PostgreSQL the user id is resolved through the identity function first,
+    because row-level security hides users until the tenant is known.
+    """
+    authorization = request.headers.get("authorization") or ""
+    api_key = (request.headers.get("x-api-key") or "").strip()
+    bearer = ""
+    if authorization.lower().startswith("bearer "):
+        bearer = authorization.split(" ", 1)[1].strip()
+    raw_key = api_key or (bearer if bearer.startswith("pt_live_") else "")
+    if not raw_key and not bearer:
+        return
+
+    from app.db.session import SessionLocal
+
+    db = SessionLocal()
+    try:
+        if raw_key:
+            from app.services.api_key_service import verify_api_key
+
+            verify_api_key(db, raw_key)
+            return
+
+        from jwt.exceptions import InvalidTokenError
+
+        from app.core.auth import decode_access_token
+        from app.db.auth_lookup import lookup_identities
+        from app.models.models import User
+
+        try:
+            payload = decode_access_token(bearer)
+        except InvalidTokenError:
+            return
+        identities = lookup_identities(db, user_id=payload.sub)
+        if identities is None:
+            with without_tenant_filter():
+                user = db.get(User, payload.sub)
+            if user is None or not user.is_active or user.is_archived or user.is_deleted:
+                return
+            tenant_id = user.tenant_id
+        else:
+            if len(identities) != 1:
+                return
+            tenant_id = identities[0][1]
+        if payload.tenant_id is not None and payload.tenant_id != tenant_id:
+            return
+        if not _header_tenant_matches(request, tenant_id):
+            return
+        set_tenant_id(tenant_id)
+    except Exception:
+        logger.warning(
+            "Could not bind tenant for %s category=auth_bind",
+            request.url.path,
+        )
+    finally:
+        db.close()
 
 
 def _actor_label(request: Request) -> str:
@@ -46,18 +122,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             client_ip = request.client.host
         set_request_context(client_ip, request.headers.get("user-agent"))
 
-        # Commercial spine: optional X-Tenant-Id; default Prosohm for continuity.
-        raw_tenant = (request.headers.get("x-tenant-id") or "").strip()
-        tenant_uuid = PROSOHM_TENANT_ID
-        if raw_tenant:
-            try:
-                from uuid import UUID as _UUID
-
-                tenant_uuid = _UUID(raw_tenant)
-            except ValueError:
-                tenant_uuid = PROSOHM_TENANT_ID
-        set_tenant_id(tenant_uuid)
-
+        # Tenant comes from the authenticated user, not from X-Tenant-Id.
+        # The header is ignored here so a client cannot select another company.
         started = time.perf_counter()
         params = dict(request.query_params)
         actor = _actor_label(request)
@@ -65,8 +131,11 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         response: Response | None = None
 
         try:
-            response = await call_next(request)
-            status_code = response.status_code
+            with isolated_request_tenant():
+                _bind_authenticated_tenant(request)
+                response = await call_next(request)
+                status_code = response.status_code
+                actor = _actor_label(request)
             return response
         except Exception:
             elapsed_ms = int((time.perf_counter() - started) * 1000)

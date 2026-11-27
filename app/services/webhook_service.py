@@ -16,6 +16,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.request_context import get_tenant_id
+from app.db.tenant_filter import require_tenant_id
 from app.models.commercial import PROSOHM_TENANT_ID
 from app.models.integrations import WebhookDelivery, WebhookEndpoint
 
@@ -64,7 +65,7 @@ def create_endpoint(
     description: str | None = None,
     tenant_id: UUID | None = None,
 ) -> WebhookEndpoint:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     selected = [e for e in (events or ["project.updated"]) if e in KNOWN_EVENTS]
     if not selected:
         selected = ["project.updated"]
@@ -83,7 +84,7 @@ def create_endpoint(
 
 
 def list_endpoints(db: Session, tenant_id: UUID | None = None) -> list[WebhookEndpoint]:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     return list(
         db.scalars(
             select(WebhookEndpoint)
@@ -96,7 +97,7 @@ def list_endpoints(db: Session, tenant_id: UUID | None = None) -> list[WebhookEn
 def deactivate_endpoint(
     db: Session, endpoint_id: UUID, tenant_id: UUID | None = None
 ) -> WebhookEndpoint | None:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     row = db.scalar(
         select(WebhookEndpoint).where(
             WebhookEndpoint.id == endpoint_id,
@@ -124,7 +125,7 @@ def emit_event(
     deliver: bool = True,
 ) -> list[WebhookDelivery]:
     """Create delivery rows and optionally attempt delivery immediately."""
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     endpoints = [
         ep
         for ep in list_endpoints(db, tid)
@@ -218,7 +219,7 @@ def process_due_deliveries(
     tenant_id: UUID | None = None,
 ) -> list[WebhookDelivery]:
     """Attempt pending deliveries whose next_attempt_at is due."""
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     now = _utc_now()
     rows = list(
         db.scalars(
@@ -259,7 +260,7 @@ def retry_delivery_now(
     tenant_id: UUID | None = None,
 ) -> WebhookDelivery | None:
     """Force an immediate retry for a pending/dead delivery."""
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     delivery = db.scalar(
         select(WebhookDelivery).where(
             WebhookDelivery.id == delivery_id,
@@ -293,7 +294,7 @@ def retry_delivery_now(
 def list_deliveries(
     db: Session, *, limit: int = 50, tenant_id: UUID | None = None
 ) -> list[WebhookDelivery]:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     return list(
         db.scalars(
             select(WebhookDelivery)

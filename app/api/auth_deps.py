@@ -12,6 +12,8 @@ from app.api.deps import get_db
 from app.core.auth import decode_access_token
 from app.core.module_actions import user_has_module_action
 from app.core.permissions import get_role_name, normalize_role_name, user_holds_special
+from app.core.request_context import set_tenant_id
+from app.db.tenant_filter import without_tenant_filter
 from app.models.models import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
@@ -33,7 +35,62 @@ def get_current_user(
     except InvalidTokenError as exc:
         raise credentials_exception from exc
 
-    user = db.get(User, user_id)
+    from app.db.auth_lookup import lookup_identities
+    from app.db.tenant_filter import without_tenant_filter
+    from app.models.models import User
+
+    identities = lookup_identities(db, user_id=user_id)
+    if identities is not None:
+        if len(identities) != 1:
+            raise credentials_exception
+        tenant_id = identities[0][1]
+        if payload.tenant_id is not None and payload.tenant_id != tenant_id:
+            raise credentials_exception
+        header_tenant = (request.headers.get("x-tenant-id") or "").strip()
+        if header_tenant:
+            try:
+                requested = UUID(header_tenant)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="X-Tenant-Id is not a valid tenant id.",
+                ) from exc
+            if requested != tenant_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="The signed-in user does not belong to the requested tenant.",
+                )
+        set_tenant_id(tenant_id)
+        from app.db.pg_rls import sync_session_rls
+
+        sync_session_rls(db)
+        user = db.get(User, identities[0][0])
+    else:
+        with without_tenant_filter():
+            user = db.get(User, user_id)
+        if user is None or not user.is_active or user.is_archived or user.is_deleted:
+            raise credentials_exception
+        if payload.tenant_id is not None and payload.tenant_id != user.tenant_id:
+            raise credentials_exception
+        header_tenant = (request.headers.get("x-tenant-id") or "").strip()
+        if header_tenant:
+            try:
+                requested = UUID(header_tenant)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="X-Tenant-Id is not a valid tenant id.",
+                ) from exc
+            if requested != user.tenant_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="The signed-in user does not belong to the requested tenant.",
+                )
+        set_tenant_id(user.tenant_id)
+        from app.db.pg_rls import sync_session_rls
+
+        sync_session_rls(db)
+
     if user is None or not user.is_active or user.is_archived or user.is_deleted:
         raise credentials_exception
 

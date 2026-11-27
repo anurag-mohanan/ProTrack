@@ -16,15 +16,23 @@ from app.services import tenant_service
 from tests.conftest import IDS
 
 
-def test_filter_registered_and_default_prosohm():
+def test_missing_context_does_not_default_to_prosohm():
     register_tenant_filter()
     set_tenant_id(None)
+    try:
+        resolve_effective_tenant_id()
+        raised = False
+    except Exception as exc:
+        raised = True
+        assert "not set" in str(exc).lower() or exc.__class__.__name__ == "MissingTenantContext"
+    assert raised
+    set_tenant_id(PROSOHM_TENANT_ID)
     assert resolve_effective_tenant_id() == PROSOHM_TENANT_ID
 
 
 def test_orm_hides_other_tenant_users(session):
     register_tenant_filter()
-    set_tenant_id(None)
+    set_tenant_id(PROSOHM_TENANT_ID)
     tenant_service.ensure_prosohm_tenant(session)
     other_id = uuid.uuid4()
     session.add(
@@ -77,7 +85,7 @@ def test_orm_hides_other_tenant_users(session):
 
 def test_without_tenant_filter_sees_all(session):
     register_tenant_filter()
-    set_tenant_id(None)
+    set_tenant_id(PROSOHM_TENANT_ID)
     tenant_service.ensure_prosohm_tenant(session)
     other_id = uuid.uuid4()
     session.add(
@@ -118,7 +126,7 @@ def test_without_tenant_filter_sees_all(session):
 
 def test_flush_rejects_cross_tenant_write(session):
     register_tenant_filter()
-    set_tenant_id(None)
+    set_tenant_id(PROSOHM_TENANT_ID)
     tenant_service.ensure_prosohm_tenant(session)
     other_id = uuid.uuid4()
     session.add(

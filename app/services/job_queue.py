@@ -66,42 +66,57 @@ def _payload(row: BackgroundJob) -> dict[str, Any]:
 
 
 def claim_next_job(db: Session) -> BackgroundJob | None:
+    """Claim the oldest queued job by walking tenants explicitly.
+
+    The worker does not read every tenant's jobs in one unscoped query, and it
+    does not assume the Prosohm tenant when no request tenant is set.
+    """
+    from app.db.tenant_filter import use_tenant, without_tenant_filter
+    from app.models.commercial import Tenant
+
     now = _utcnow()
-    row = None
-    try:
-        row = db.scalar(
-            select(BackgroundJob)
-            .where(
-                BackgroundJob.status == STATUS_QUEUED,
-                BackgroundJob.run_after <= now,
-            )
-            .order_by(BackgroundJob.created_at.asc())
-            .limit(1)
-            .with_for_update(skip_locked=True)
+    with without_tenant_filter():
+        tenant_ids = list(
+            db.scalars(select(Tenant.id).where(Tenant.is_active.is_(True))).all()
         )
-    except Exception:
-        db.rollback()
-        row = None
-    if row is None:
-        row = db.scalar(
-            select(BackgroundJob)
-            .where(
-                BackgroundJob.status == STATUS_QUEUED,
-                BackgroundJob.run_after <= now,
-            )
-            .order_by(BackgroundJob.created_at.asc())
-            .limit(1)
-        )
-    if row is None:
-        return None
-    row.status = STATUS_RUNNING
-    row.attempts = int(row.attempts or 0) + 1
-    row.started_at = now
-    row.last_error = None
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return row
+    for tid in tenant_ids:
+        with use_tenant(tid):
+            row = None
+            try:
+                row = db.scalar(
+                    select(BackgroundJob)
+                    .where(
+                        BackgroundJob.status == STATUS_QUEUED,
+                        BackgroundJob.run_after <= now,
+                    )
+                    .order_by(BackgroundJob.created_at.asc())
+                    .limit(1)
+                    .with_for_update(skip_locked=True)
+                )
+            except Exception:
+                db.rollback()
+                row = None
+            if row is None:
+                row = db.scalar(
+                    select(BackgroundJob)
+                    .where(
+                        BackgroundJob.status == STATUS_QUEUED,
+                        BackgroundJob.run_after <= now,
+                    )
+                    .order_by(BackgroundJob.created_at.asc())
+                    .limit(1)
+                )
+            if row is None:
+                continue
+            row.status = STATUS_RUNNING
+            row.attempts = int(row.attempts or 0) + 1
+            row.started_at = now
+            row.last_error = None
+            db.add(row)
+            db.commit()
+            db.refresh(row)
+            return row
+    return None
 
 
 def _execute(db: Session, row: BackgroundJob) -> None:
@@ -189,31 +204,58 @@ def complete_job(db: Session, row: BackgroundJob, *, error: str | None = None) -
     db.commit()
 
 
+def _run_job(db: Session, row: BackgroundJob) -> None:
+    """Execute one job in its own tenant and always restore the previous context."""
+    from app.core.request_context import get_tenant_id, set_tenant_id
+    from app.db.tenant_filter import MissingTenantContext, without_tenant_filter
+    from app.models.commercial import Tenant
+
+    previous = get_tenant_id()
+    try:
+        if row.tenant_id is None:
+            raise MissingTenantContext("Background job has no tenant_id")
+        with without_tenant_filter():
+            tenant = db.get(Tenant, row.tenant_id)
+        if tenant is None or not tenant.is_active:
+            raise ValueError("Background job tenant is missing or inactive")
+        set_tenant_id(row.tenant_id)
+        _execute(db, row)
+        complete_job(db, row)
+    except Exception as exc:
+        logger.exception("Background job %s failed: %s", row.id, exc)
+        try:
+            if row.tenant_id is not None:
+                set_tenant_id(row.tenant_id)
+            complete_job(db, row, error=str(exc))
+        except Exception:
+            logger.exception("Could not record failure for job %s", row.id)
+    finally:
+        set_tenant_id(previous)
+
+
 def process_job_by_id(job_id: UUID | str) -> None:
     """Run a single queued job by id (used from FastAPI BackgroundTasks)."""
     from app.db.session import SessionLocal
+    from app.db.tenant_filter import without_tenant_filter
 
     db = SessionLocal()
     try:
         uid = job_id if isinstance(job_id, UUID) else UUID(str(job_id))
-        row = db.get(BackgroundJob, uid)
+        with without_tenant_filter():
+            row = db.get(BackgroundJob, uid)
         if row is None:
             return
         if row.status not in {STATUS_QUEUED, STATUS_RUNNING}:
             return
         if row.status == STATUS_QUEUED:
-            row.status = STATUS_RUNNING
-            row.attempts = int(row.attempts or 0) + 1
-            row.started_at = _utcnow()
-            db.add(row)
-            db.commit()
-            db.refresh(row)
-        try:
-            _execute(db, row)
-            complete_job(db, row)
-        except Exception as exc:
-            logger.exception("Background job %s failed: %s", row.id, exc)
-            complete_job(db, row, error=str(exc))
+            with without_tenant_filter():
+                row.status = STATUS_RUNNING
+                row.attempts = int(row.attempts or 0) + 1
+                row.started_at = _utcnow()
+                db.add(row)
+                db.commit()
+                db.refresh(row)
+        _run_job(db, row)
     finally:
         db.close()
 
@@ -222,12 +264,7 @@ def process_one(db: Session) -> BackgroundJob | None:
     row = claim_next_job(db)
     if row is None:
         return None
-    try:
-        _execute(db, row)
-        complete_job(db, row)
-    except Exception as exc:
-        logger.exception("Background job %s failed: %s", row.id, exc)
-        complete_job(db, row, error=str(exc))
+    _run_job(db, row)
     return row
 
 

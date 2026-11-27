@@ -1,12 +1,14 @@
-"""R1 baseline — create ORM tables for greenfield installs.
+"""Greenfield baseline — ORM tables plus mandatory tenant RLS.
 
 Revision ID: 001_r1_baseline
 Revises:
 Create Date: 2026-07-24
 
-Existing deployments should continue using phase sync. For greenfield Postgres:
-  alembic upgrade head
-then start the API so phase sync fills columns/indexes.
+This revision builds a new PostgreSQL database from the current models and
+installs row-level security for the application role. It does not dump or
+load an existing Prosohm database.
+
+Downgrade is refused. The previous downgrade dropped every table.
 """
 
 from __future__ import annotations
@@ -15,9 +17,11 @@ from typing import Sequence, Union
 
 from alembic import op
 
-import app.models  # noqa: F401
-import app.models.finance  # noqa: F401
 from app.db.base import Base
+from app.db.import_models import import_all_models
+from app.db.pg_rls import apply_rls_policies, grant_runtime_privileges
+
+import_all_models()
 
 revision: str = "001_r1_baseline"
 down_revision: Union[str, None] = None
@@ -27,9 +31,18 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name != "postgresql":
+        raise RuntimeError(
+            "001_r1_baseline is the PostgreSQL schema. "
+            "SQLite keeps using startup schema sync and is not migrated by this revision."
+        )
     Base.metadata.create_all(bind=bind)
+    apply_rls_policies(bind)
+    grant_runtime_privileges(bind)
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    Base.metadata.drop_all(bind=bind)
+    raise RuntimeError(
+        "Downgrade of 001_r1_baseline is irreversible and was not executed. "
+        "The previous implementation dropped every table. Restore a backup instead."
+    )

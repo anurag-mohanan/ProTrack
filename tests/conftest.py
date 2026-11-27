@@ -14,7 +14,14 @@ from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
 import app.models.finance  # noqa: F401
+from app.core.request_context import set_tenant_id
 from app.core.security import hash_password
+from app.models.commercial import PROSOHM_TENANT_ID
+
+# The existing test database is the Prosohm tenant. Bind it explicitly so the
+# ORM filter does not have to guess. Individual tests may switch tenant and
+# must restore this before they return.
+set_tenant_id(PROSOHM_TENANT_ID)
 from app.db.phase7_schema_sync import ensure_phase7_foundation
 from app.db.phase8_schema_sync import ensure_phase8_foundation
 from app.db.phase9_schema_sync import ensure_phase9_foundation
@@ -511,6 +518,9 @@ def test_engine():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    from app.models import auth_event as _auth_event
+
+    del _auth_event
     Base.metadata.create_all(bind=engine)
     ensure_admin_schema(engine)
     ensure_project_lifecycle_schema(engine)
@@ -686,6 +696,14 @@ def get_design_task_type_id(session) -> uuid.UUID:
     )
     assert task_type is not None, "Design task type not seeded"
     return task_type.id
+
+
+@pytest.fixture(autouse=True)
+def prosohm_tenant_context():
+    """Keep the Prosohm tenant bound for tests that do not switch tenant."""
+    set_tenant_id(PROSOHM_TENANT_ID)
+    yield
+    set_tenant_id(PROSOHM_TENANT_ID)
 
 
 @pytest.fixture

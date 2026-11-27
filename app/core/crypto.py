@@ -48,6 +48,36 @@ if _CRYPTOGRAPHY_AVAILABLE:
 
     _fernet = _load_fernet()
 
+    def _fernet_for_material(material: str) -> "Fernet":
+        try:
+            return Fernet(material.encode())
+        except (ValueError, TypeError):
+            digest = hashlib.sha256(material.encode()).digest()
+            return Fernet(base64.urlsafe_b64encode(digest))
+
+    def activate_configured_encryption_key() -> None:
+        """Encrypt with PROTRACK_ENCRYPTION_KEY for the rest of this process.
+
+        The key value is never included in the error or in logs.
+        """
+        import os
+
+        raw = os.getenv("PROTRACK_ENCRYPTION_KEY", "").strip()
+        if not raw:
+            raise RuntimeError(
+                "PROTRACK_ENCRYPTION_KEY is not set. "
+                "Set a Fernet key in the environment before starting ProTrack."
+            )
+        fernet = _fernet_for_material(raw)
+        probe = b"protrack-startup-check"
+        if fernet.decrypt(fernet.encrypt(probe)) != probe:
+            raise RuntimeError(
+                "PROTRACK_ENCRYPTION_KEY could not be used for encryption. "
+                "Set a Fernet key or a passphrase and restart ProTrack."
+            )
+        global _fernet
+        _fernet = fernet
+
     def encrypt(plain: str) -> str:
         if not plain:
             return ""
@@ -73,6 +103,13 @@ else:
         "fallback encoding. Run 'pip install -r requirements.txt' to restore "
         "authenticated encryption."
     )
+
+    def activate_configured_encryption_key() -> None:
+        raise RuntimeError(
+            "The cryptography package is not installed, so PROTRACK_ENCRYPTION_KEY "
+            "cannot be used. Install requirements.txt during deployment, then start "
+            "ProTrack. Startup does not install packages."
+        )
 
     _FALLBACK_PREFIX = "xorv1:"
 

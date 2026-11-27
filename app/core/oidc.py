@@ -1,7 +1,8 @@
 """OIDC / Azure AD helpers (R10 spike).
 
 Enable with ``OIDC_ENABLED=true`` and Entra app credentials.
-``OIDC_TESTING=true`` skips IdP for automated tests (fake code exchange).
+``OIDC_TESTING=true`` uses a fake code exchange in development and test only.
+Production ignores that flag and never serves the testing authorize endpoint.
 """
 
 from __future__ import annotations
@@ -34,7 +35,12 @@ def oidc_enabled() -> bool:
 
 
 def oidc_testing() -> bool:
-    return _flag("OIDC_TESTING")
+    """Fake IdP for development and tests. Never active in production-like environments."""
+    if not _flag("OIDC_TESTING"):
+        return False
+    from app.core.config import enforces_production_security
+
+    return not enforces_production_security()
 
 
 @dataclass(frozen=True)

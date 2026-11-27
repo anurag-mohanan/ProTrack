@@ -36,10 +36,32 @@ def normalize_email(email: str) -> str:
 
 
 def get_user_by_email(db: Session, email: str) -> User | None:
+    """Find the single user with this email, across tenants.
+
+    Login has no tenant yet. The lookup is unscoped. If the same email exists
+    in more than one tenant, this returns None instead of guessing Prosohm.
+    A unique match sets the request tenant to that user's company.
+    """
+    from app.core.request_context import set_tenant_id
+    from app.db.auth_lookup import bind_tenant_from_identity, lookup_identities
+    from app.db.tenant_filter import without_tenant_filter
+
     normalized = normalize_email(email)
-    return db.scalar(
-        select(User).where(func.lower(User.email) == normalized)
-    )
+    identities = lookup_identities(db, email=normalized)
+    if identities is not None:
+        if bind_tenant_from_identity(db, identities) is None:
+            return None
+        return db.get(User, identities[0][0])
+    with without_tenant_filter():
+        rows = list(
+            db.scalars(select(User).where(func.lower(User.email) == normalized)).all()
+        )
+    if len(rows) > 1:
+        return None
+    if len(rows) == 1:
+        set_tenant_id(rows[0].tenant_id)
+        return rows[0]
+    return None
 
 
 def authenticate_user(

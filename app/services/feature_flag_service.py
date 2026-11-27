@@ -8,8 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.editions import FLAG_CATALOG, default_flags_for_edition
-from app.core.request_context import get_tenant_id
-from app.models.commercial import PROSOHM_TENANT_ID, FeatureFlag
+from app.models.commercial import FeatureFlag
 from app.services.tenant_service import ensure_prosohm_tenant, get_tenant
 
 
@@ -47,24 +46,30 @@ def ensure_tenant_flags(db: Session, tenant_id: UUID) -> list[FeatureFlag]:
 
 
 def list_flags(db: Session, tenant_id: UUID | None = None) -> list[FeatureFlag]:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
-    ensure_prosohm_tenant(db)
-    return ensure_tenant_flags(db, tid)
+    from app.db.tenant_filter import require_tenant_id, use_tenant
+
+    tid = require_tenant_id(tenant_id)
+    with use_tenant(tid):
+        ensure_prosohm_tenant(db)
+        return ensure_tenant_flags(db, tid)
 
 
 def is_enabled(db: Session, key: str, *, tenant_id: UUID | None = None) -> bool:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
-    ensure_prosohm_tenant(db)
-    ensure_tenant_flags(db, tid)
-    row = db.scalar(
-        select(FeatureFlag).where(
-            FeatureFlag.tenant_id == tid,
-            FeatureFlag.key == key,
+    from app.db.tenant_filter import require_tenant_id, use_tenant
+
+    tid = require_tenant_id(tenant_id)
+    with use_tenant(tid):
+        ensure_prosohm_tenant(db)
+        ensure_tenant_flags(db, tid)
+        row = db.scalar(
+            select(FeatureFlag).where(
+                FeatureFlag.tenant_id == tid,
+                FeatureFlag.key == key,
+            )
         )
-    )
-    if row is not None:
-        return bool(row.enabled)
-    return bool(default_flags_for_edition("enterprise").get(key, False))
+        if row is not None:
+            return bool(row.enabled)
+        return bool(default_flags_for_edition("enterprise").get(key, False))
 
 
 def set_flag(

@@ -5,8 +5,8 @@
 # Or prefer the full host deploy:
 #   .\scripts\deploy_api_host.ps1
 #
-# After a normal API restart, missing deps are also auto-installed by the backend
-# (PROTRACK_AUTO_INSTALL_DEPS=1, default) into the same Python process.
+# Production does not install packages on startup. Install them here, or via
+# deploy/Dockerfile, before the API process starts.
 
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")

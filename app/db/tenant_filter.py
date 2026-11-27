@@ -14,8 +14,7 @@ from uuid import UUID
 from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session, with_loader_criteria
 
-from app.core.request_context import get_tenant_id
-from app.models.commercial import PROSOHM_TENANT_ID
+from app.core.request_context import get_tenant_id, set_tenant_id
 
 _skip_tenant_filter: ContextVar[bool] = ContextVar(
     "protrack_skip_tenant_filter", default=False
@@ -25,9 +24,56 @@ _registered = False
 SKIP_TENANT_FILTER = "skip_tenant_filter"
 
 
+class MissingTenantContext(RuntimeError):
+    """Tenant-scoped data was used without an explicit tenant context."""
+
+
 def resolve_effective_tenant_id() -> UUID:
-    """Request tenant, or Prosohm when unbound (jobs / startup / tests)."""
-    return get_tenant_id() or PROSOHM_TENANT_ID
+    """Tenant set by authentication, a job, startup, or a test.
+
+    Does not fall back to the Prosohm tenant. Callers that truly have no
+    tenant must use ``without_tenant_filter()`` or set a context first.
+    """
+    tenant_id = get_tenant_id()
+    if tenant_id is None:
+        raise MissingTenantContext(
+            "Tenant context is not set. Refusing to default to the Prosohm tenant."
+        )
+    return tenant_id
+
+
+def require_tenant_id(explicit: UUID | None = None) -> UUID:
+    """Explicit id, otherwise the active context. Never a silent default."""
+    if explicit is not None:
+        return explicit
+    return resolve_effective_tenant_id()
+
+
+@contextmanager
+def use_tenant(tenant_id: UUID) -> Iterator[None]:
+    """Set tenant context for a block and restore whatever was there before."""
+    previous = get_tenant_id()
+    set_tenant_id(tenant_id)
+    try:
+        yield
+    finally:
+        set_tenant_id(previous)
+
+
+@contextmanager
+def isolated_request_tenant() -> Iterator[None]:
+    """Clear inherited context for one request and restore it afterwards.
+
+    Authentication sets the user tenant inside the block. A missing or failed
+    request does not leave that tenant in place, and does not keep a tenant
+    inherited from startup.
+    """
+    previous = get_tenant_id()
+    set_tenant_id(None)
+    try:
+        yield
+    finally:
+        set_tenant_id(previous)
 
 
 @contextmanager

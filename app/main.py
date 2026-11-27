@@ -345,24 +345,40 @@ async def lifespan(app: FastAPI):
     logger = logging.getLogger("protrack.startup")
 
     from app.core.config import assert_production_security
+    from app.core.request_context import set_tenant_id
+    from app.models.commercial import PROSOHM_TENANT_ID
+
+    # This process serves the existing Prosohm deployment. Startup seeds and
+    # sweeps run in that tenant explicitly. HTTP requests do not inherit it:
+    # each request clears context and sets the signed-in user's tenant.
+    set_tenant_id(PROSOHM_TENANT_ID)
 
     for problem in assert_production_security():
         logger.warning("SECURITY: %s", problem)
 
     # Program-level: ensure pdfplumber/pypdf on THIS API process (not per browser).
+    from app.core.config import auto_install_dependencies_enabled, enforces_production_security
+    from app.core.ensure_runtime_deps import ensure_critical_runtime_dependencies
+
+    enforced = enforces_production_security()
     try:
-        import os
-
-        from app.core.ensure_runtime_deps import ensure_critical_runtime_dependencies
-
-        auto = os.getenv("PROTRACK_AUTO_INSTALL_DEPS", "1").strip().lower() not in {
-            "0",
-            "false",
-            "no",
-        }
-        ensure_critical_runtime_dependencies(auto_install=auto)
-    except Exception:  # noqa: BLE001
-        logger.exception("Runtime dependency ensure failed")
+        # Dependencies are installed at deploy/build time. A developer process
+        # may still auto-install; production and staging never do.
+        status = ensure_critical_runtime_dependencies(
+            auto_install=auto_install_dependencies_enabled()
+        )
+        if enforced and not status.get("ok"):
+            missing = status.get("missing_after") or status.get("missing_before") or []
+            names = ", ".join(str(name) for name in missing) or "pdfplumber, pypdf"
+            raise RuntimeError(
+                "Required packages are not installed: "
+                f"{names}. Install them with pip install -r requirements.txt "
+                "during deployment, then start ProTrack. Startup does not install packages."
+            )
+    except Exception:
+        logger.exception("Runtime dependency check failed")
+        if enforced:
+            raise
 
     try:
         from app.services.finance.document_import_deps import (
@@ -373,9 +389,15 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001
         logger.exception("Finance PDF Import dependency probe failed")
 
-    Base.metadata.create_all(bind=engine)
+    from app.db.schema_guard import uses_startup_schema_sync, assert_postgres_schema_ready
 
-    startup_steps = [
+    if not uses_startup_schema_sync(engine):
+        # PostgreSQL schema comes from Alembic. Do not create or alter tables here.
+        assert_postgres_schema_ready(engine)
+        startup_steps = []
+    else:
+        Base.metadata.create_all(bind=engine)
+        startup_steps = [
         # Additive columns read by later ORM-based steps (e.g. phase95 loads Asset).
         (
             "phase105_inventory_virtual_seat",

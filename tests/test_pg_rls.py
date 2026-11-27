@@ -16,7 +16,9 @@ def test_rls_table_catalog_includes_core_and_flags():
     names = pg_rls.rls_table_names()
     assert "projects" in names
     assert "users" in names
-    assert "api_keys" in names
+    assert "assets" in names
+    assert "rp_shifts" in names
+    assert "currencies" not in names
     assert "feature_flags" in names
     assert "tenants" not in names
     assert set(TENANT_SCOPED_TABLES).issubset(set(names))

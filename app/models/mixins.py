@@ -10,9 +10,14 @@ _PROSOHM_TENANT_ID_LITERAL = "00000000-0000-4000-8000-000000000001"
 
 def _default_tenant_id() -> UUID:
     from app.core.request_context import get_tenant_id
-    from app.models.commercial import PROSOHM_TENANT_ID
+    from app.db.tenant_filter import MissingTenantContext
 
-    return get_tenant_id() or PROSOHM_TENANT_ID
+    tenant_id = get_tenant_id()
+    if tenant_id is None:
+        raise MissingTenantContext(
+            "Cannot stamp tenant_id without an explicit tenant context."
+        )
+    return tenant_id
 
 
 class TimestampMixin:

@@ -14,6 +14,7 @@ services:
       - "5432:5432"
     volumes:
       - protrack_pg:/var/lib/postgresql/data
+      - ./postgres/init-roles.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U protrack -d protrack"]
       interval: 5s
@@ -26,11 +27,18 @@ services:
       dockerfile: deploy/Dockerfile
     environment:
       PROTRACK_ENV: development
-      DATABASE_URL: postgresql+psycopg2://protrack:protrack@db:5432/protrack
+      # Runtime role. It does not own tables and cannot bypass row-level security.
+      DATABASE_URL: postgresql+psycopg2://protrack_app:protrack_app_dev@db:5432/protrack
+      PROTRACK_MIGRATION_DATABASE_URL: postgresql+psycopg2://protrack_migrator:protrack_migrator_dev@db:5432/protrack
+      PROTRACK_APP_ROLE: protrack_app
       PROTRACK_UPLOAD_DIR: /var/lib/protrack/uploads
       INTERNAL_RELEASE: "true"
       PROTRACK_SECRET_KEY: local-dev-only-change-me-please-use-long-secret
       PROTRACK_ENCRYPTION_KEY: ${PROTRACK_ENCRYPTION_KEY:-}
+    command:
+      - sh
+      - -c
+      - DATABASE_URL=$$PROTRACK_MIGRATION_DATABASE_URL alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
     volumes:

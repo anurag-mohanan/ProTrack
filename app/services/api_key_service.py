@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import SECRET_KEY
 from app.core.request_context import get_tenant_id, set_tenant_id
+from app.db.tenant_filter import require_tenant_id
 from app.models.commercial import PROSOHM_TENANT_ID
 from app.models.integrations import ApiKey
 
@@ -41,7 +42,7 @@ def create_api_key(
     created_by_id: UUID | None = None,
     tenant_id: UUID | None = None,
 ) -> tuple[ApiKey, str]:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     raw, prefix = generate_raw_key()
     row = ApiKey(
         name=name.strip() or "API key",
@@ -59,7 +60,7 @@ def create_api_key(
 
 
 def list_api_keys(db: Session, tenant_id: UUID | None = None) -> list[ApiKey]:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     return list(
         db.scalars(
             select(ApiKey)
@@ -70,7 +71,7 @@ def list_api_keys(db: Session, tenant_id: UUID | None = None) -> list[ApiKey]:
 
 
 def revoke_api_key(db: Session, key_id: UUID, tenant_id: UUID | None = None) -> ApiKey | None:
-    tid = tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    tid = require_tenant_id(tenant_id)
     row = db.scalar(
         select(ApiKey).where(ApiKey.id == key_id, ApiKey.tenant_id == tid)
     )

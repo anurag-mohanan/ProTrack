@@ -53,15 +53,13 @@ logger = logging.getLogger(__name__)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/token")
 
-FAILED_LOGIN_ENTITY_ID = UUID("00000000-0000-0000-0000-000000000001")
-
 _AUTH_FAILURE_LOG_MESSAGES = {
-    AuthFailureReason.user_not_found: "Login failed: user not found (email=%s)",
-    AuthFailureReason.wrong_password: "Login failed: wrong password (email=%s)",
-    AuthFailureReason.inactive: "Login failed: inactive account (email=%s)",
-    AuthFailureReason.deleted: "Login failed: deleted account (email=%s)",
-    AuthFailureReason.archived: "Login failed: archived account (email=%s)",
-    AuthFailureReason.locked: "Login failed: locked account (email=%s)",
+    AuthFailureReason.user_not_found: "Login failed: user not found",
+    AuthFailureReason.wrong_password: "Login failed: wrong password",
+    AuthFailureReason.inactive: "Login failed: inactive account",
+    AuthFailureReason.deleted: "Login failed: deleted account",
+    AuthFailureReason.archived: "Login failed: archived account",
+    AuthFailureReason.locked: "Login failed: locked account",
 }
 
 
@@ -126,6 +124,7 @@ def _issue_token(
             team_names=team_names,
             impersonator_id=impersonator_id,
             token_version=getattr(user, "token_version", 0) or 0,
+            tenant_id=user.tenant_id,
         )
     except Exception:
         logger.exception("JWT generation failed for user_id=%s email=%s", user.id, user.email)
@@ -144,22 +143,34 @@ def _log_failed_login(
     if reason is not None:
         log_template = _AUTH_FAILURE_LOG_MESSAGES.get(reason)
         if log_template:
-            logger.warning(log_template, email)
+            logger.warning(log_template)
 
-    existing = get_user_by_email(db, email)
-    if existing is not None and reason == AuthFailureReason.wrong_password:
-        record_failed_login_attempt(db, existing)
+    try:
+        existing = get_user_by_email(db, email)
+        if existing is None:
+            from app.db.auth_lookup import record_pre_tenant_auth_failure
 
-    log_activity(
-        db,
-        user=existing,
-        entity_type=EntityType.user,
-        entity_id=existing.id if existing is not None else FAILED_LOGIN_ENTITY_ID,
-        action=ActivityAction.login_failed,
-        new_value=f"{email}:{reason.value if reason else 'unknown'}",
-        outcome=OUTCOME_FAILURE,
-        module="auth",
-    )
+            record_pre_tenant_auth_failure(
+                db,
+                email=email,
+                reason=reason.value if reason else "user_not_found",
+            )
+            return
+        if reason == AuthFailureReason.wrong_password:
+            record_failed_login_attempt(db, existing)
+        log_activity(
+            db,
+            user=existing,
+            entity_type=EntityType.user,
+            entity_id=existing.id,
+            action=ActivityAction.login_failed,
+            new_value=f"{email}:{reason.value if reason else 'unknown'}",
+            outcome=OUTCOME_FAILURE,
+            module="auth",
+        )
+    except Exception:
+        db.rollback()
+        logger.warning("Authentication event was not stored. category=auth_event_failed")
 
 
 def _record_login_session(db: Session, user: User) -> None:
@@ -537,13 +548,17 @@ def stop_impersonation(
 
 def _oidc_sso_allowed(db: Session) -> bool:
     from app.core.oidc import oidc_available
+    from app.db.tenant_filter import use_tenant
     from app.models.commercial import PROSOHM_TENANT_ID
     from app.services import feature_flag_service, tenant_service
 
     if not oidc_available():
         return False
-    tenant_service.ensure_prosohm_tenant(db)
-    return feature_flag_service.is_enabled(db, "feature.sso", tenant_id=PROSOHM_TENANT_ID)
+    # SSO availability is the Prosohm flag. The caller is not signed in yet,
+    # so bind that tenant explicitly instead of reading a request header.
+    with use_tenant(PROSOHM_TENANT_ID):
+        tenant_service.ensure_prosohm_tenant(db)
+        return feature_flag_service.is_enabled(db, "feature.sso", tenant_id=PROSOHM_TENANT_ID)
 
 
 @router.get("/oidc/status")
@@ -581,7 +596,7 @@ def oidc_testing_authorize(
     email: str = "admin@prosohm.com",
     sub: str = "oidc-test-subject",
 ):
-    """Dev/test IdP stand-in — only when OIDC_TESTING is on."""
+    """Dev/test IdP stand-in. Refused outside development and test, even if OIDC_TESTING is set."""
     from fastapi.responses import RedirectResponse
     from urllib.parse import urlencode
 

@@ -124,7 +124,9 @@ VALID_CHECK_STATUS = frozenset({"open", "in_progress", "done", "na"})
 
 
 def _tid(tenant_id: UUID | None = None) -> UUID:
-    return tenant_id or get_tenant_id() or PROSOHM_TENANT_ID
+    from app.db.tenant_filter import require_tenant_id
+
+    return require_tenant_id(tenant_id)
 
 
 def _utc_now() -> datetime:

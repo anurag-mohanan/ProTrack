@@ -90,12 +90,20 @@ def current_tenant(
     db: Session = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """Active request tenant (defaults to Prosohm)."""
+    """Active request tenant, taken from the authenticated user."""
     from app.core.request_context import get_tenant_id
 
     tenant_service.ensure_prosohm_tenant(db)
-    tid = get_tenant_id() or PROSOHM_TENANT_ID
-    row = tenant_service.get_tenant(db, tid) or tenant_service.ensure_prosohm_tenant(db)
+    tid = get_tenant_id()
+    if tid is None:
+        from app.db.tenant_filter import MissingTenantContext
+
+        raise MissingTenantContext(
+            "Authenticated tenant context is not set."
+        )
+    row = tenant_service.get_tenant(db, tid)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant not found")
     tenant_pack_service.ensure_tenant_config_defaults(db, row)
     db.commit()
     return _tenant_read(row)

@@ -1,7 +1,12 @@
-"""Optional PostgreSQL row-level security (R10) — defense in depth under ORM filters.
+"""PostgreSQL row-level security for tenant-owned tables.
 
-Enable with ``PROTRACK_ENABLE_PG_RLS=true`` on Postgres only.
-Policies allow rows when ``app.tenant_id`` matches, or ``app.bypass_rls=1``.
+Policies compare ``tenant_id`` with the transaction-local setting
+``app.current_tenant_id``. There is no bypass flag. An empty or invalid
+setting matches no rows. The application role is not the table owner and
+must not have BYPASSRLS; table owners and superusers are not used to claim
+that isolation works.
+
+SQLite does not enforce these policies. The ORM filter remains the SQLite control.
 """
 
 from __future__ import annotations
@@ -15,21 +20,23 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
-from app.db.tenant_filter import resolve_effective_tenant_id, tenant_filter_skipped
+from app.core.request_context import get_tenant_id
+from app.db.tenant_filter import MissingTenantContext, resolve_effective_tenant_id
 from app.db.tenant_scoped_tables import TENANT_SCOPED_TABLES
-from app.models.commercial import PROSOHM_TENANT_ID
 
 logger = logging.getLogger("protrack.pg_rls")
 
 _after_begin_registered = False
 
-# feature_flags is tenant-scoped but excluded from M1 backfill catalog.
+# feature_flags is tenant-scoped but excluded from the original backfill catalog.
 _RLS_EXTRA_TABLES = ("feature_flags",)
 
 POLICY_NAME = "protrack_tenant_isolation"
+APP_ROLE = os.getenv("PROTRACK_APP_ROLE", "protrack_app")
 
 
 def pg_rls_enabled() -> bool:
+    """Historical flag. PostgreSQL sessions always bind the tenant setting."""
     return os.getenv("PROTRACK_ENABLE_PG_RLS", "").strip().lower() in {
         "1",
         "true",
@@ -39,18 +46,54 @@ def pg_rls_enabled() -> bool:
 
 
 def pg_rls_force() -> bool:
-    """FORCE RLS so table owners are also constrained (recommended in prod)."""
+    """FORCE RLS so a table owner is also constrained."""
     raw = os.getenv("PROTRACK_ENABLE_PG_RLS_FORCE", "true").strip().lower()
     return raw in {"1", "true", "yes", "on"}
 
 
 def rls_table_names() -> tuple[str, ...]:
-    return tuple(sorted({*TENANT_SCOPED_TABLES, *_RLS_EXTRA_TABLES}))
+    """Every mapped table that has tenant_id, plus the reviewed extra catalog.
+
+    The static catalog is not the source of truth. Tables added in later
+    models were missing from it, including assets, shifts, and assistant data.
+    """
+    from app.db.base import Base
+    from app.db.import_models import import_all_models
+
+    import_all_models()
+    mapped = {
+        table.name
+        for table in Base.metadata.tables.values()
+        if any(column.name == "tenant_id" for column in table.columns)
+    }
+    return tuple(sorted(mapped | set(TENANT_SCOPED_TABLES) | set(_RLS_EXTRA_TABLES)))
+
+
+def _role_name(role: str) -> str:
+    if not role or not role.replace("_", "").isalnum():
+        raise RuntimeError("PROTRACK_APP_ROLE must be a plain PostgreSQL role name.")
+    return role
+
+
+def tenant_isolation_predicate() -> str:
+    """Null unless the transaction setting is a single UUID. No tenant id is hardcoded."""
+    return """
+CASE
+  WHEN current_setting('app.current_tenant_id', true)
+       ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+  THEN current_setting('app.current_tenant_id', true)::uuid
+  ELSE NULL
+END
+"""
 
 
 def apply_rls_policies(connection: Connection, *, force: bool | None = None) -> int:
-    """ENABLE RLS + create/replace tenant isolation policy. Returns tables touched."""
+    """Enable and force RLS, then install a tenant policy for the application role."""
+    if connection.dialect.name != "postgresql":
+        return 0
+    role = _role_name(APP_ROLE)
     use_force = pg_rls_force() if force is None else force
+    predicate = tenant_isolation_predicate()
     touched = 0
     for table in rls_table_names():
         exists = connection.execute(
@@ -75,29 +118,46 @@ def apply_rls_policies(connection: Connection, *, force: bool | None = None) -> 
         connection.execute(text(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY'))
         if use_force:
             connection.execute(text(f'ALTER TABLE "{table}" FORCE ROW LEVEL SECURITY'))
-        else:
-            connection.execute(
-                text(f'ALTER TABLE "{table}" NO FORCE ROW LEVEL SECURITY')
-            )
         connection.execute(text(f'DROP POLICY IF EXISTS {POLICY_NAME} ON "{table}"'))
         connection.execute(
             text(
                 f"""
 CREATE POLICY {POLICY_NAME} ON "{table}"
 FOR ALL
-USING (
-  current_setting('app.bypass_rls', true) = '1'
-  OR tenant_id::text = NULLIF(current_setting('app.tenant_id', true), '')
-)
-WITH CHECK (
-  current_setting('app.bypass_rls', true) = '1'
-  OR tenant_id::text = NULLIF(current_setting('app.tenant_id', true), '')
-)
+TO {role}
+USING (tenant_id = ({predicate}))
+WITH CHECK (tenant_id = ({predicate}))
 """
             )
         )
         touched += 1
     return touched
+
+
+def grant_runtime_privileges(connection: Connection) -> None:
+    """Let the application role use tables it does not own."""
+    if connection.dialect.name != "postgresql":
+        return
+    role = _role_name(APP_ROLE)
+    present = connection.execute(
+        text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+        {"role": role},
+    ).scalar()
+    if not present:
+        raise RuntimeError(
+            f"PostgreSQL role {role} does not exist. "
+            "Create protrack_migrator and protrack_app from deploy/postgres/init-roles.sql "
+            "before running alembic upgrade. The application role must not own these tables."
+        )
+    connection.execute(text(f"GRANT USAGE ON SCHEMA public TO {role}"))
+    connection.execute(
+        text(
+            f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}"
+        )
+    )
+    connection.execute(
+        text(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}")
+    )
 
 
 def set_rls_guc(
@@ -106,48 +166,52 @@ def set_rls_guc(
     tenant_id: UUID | None = None,
     bypass: bool = False,
 ) -> None:
-    tid = tenant_id or resolve_effective_tenant_id() or PROSOHM_TENANT_ID
+    """Bind the tenant for this transaction only.
+
+    ``bypass`` is accepted so older callers keep working, and it is ignored.
+    A missing tenant becomes an empty setting, which the policy treats as no access.
+
+    Any session using ``protrack_app`` can call ``set_config`` for this setting.
+    PostgreSQL does not provide a grant that restricts a custom setting to a
+    helper function. The setting therefore stops accidental queries that omit
+    a tenant filter. It does not stop application code that is allowed to run
+    as ``protrack_app`` from selecting another tenant on purpose.
+    """
+    del bypass
+    if tenant_id is None:
+        try:
+            tenant_id = resolve_effective_tenant_id()
+        except MissingTenantContext:
+            tenant_id = get_tenant_id()
+    tid = "" if tenant_id is None else str(tenant_id)
     connection.execute(
-        text("SELECT set_config('app.bypass_rls', :bypass, true)"),
-        {"bypass": "1" if bypass else "0"},
+        text("SELECT set_config('app.current_tenant_id', :tid, true)"),
+        {"tid": tid},
     )
     connection.execute(
         text("SELECT set_config('app.tenant_id', :tid, true)"),
-        {"tid": str(tid)},
+        {"tid": tid},
     )
 
 
 def sync_session_rls(session: Session, *, bypass: bool | None = None) -> None:
-    """Apply tenant/bypass GUCs on the session connection (no-op if RLS off / SQLite)."""
-    if not pg_rls_enabled():
-        return
+    """Apply the tenant setting on PostgreSQL. SQLite is unchanged."""
+    del bypass
     bind = session.get_bind()
     if bind is None or bind.dialect.name != "postgresql":
         return
-    use_bypass = tenant_filter_skipped() if bypass is None else bypass
-    # Ensure a transaction so SET LOCAL (via set_config third arg true) sticks.
-    connection = session.connection()
-    set_rls_guc(
-        connection,
-        tenant_id=resolve_effective_tenant_id(),
-        bypass=use_bypass,
-    )
+    set_rls_guc(session.connection())
 
 
 def _on_after_begin(session: Session, _transaction: Any, connection: Connection) -> None:
-    if not pg_rls_enabled():
-        return
+    del session
     if connection.dialect.name != "postgresql":
         return
-    set_rls_guc(
-        connection,
-        tenant_id=resolve_effective_tenant_id(),
-        bypass=tenant_filter_skipped(),
-    )
+    set_rls_guc(connection)
 
 
 def register_pg_rls_session_hooks() -> None:
-    """Idempotent Session.after_begin hook for GUC binding."""
+    """Idempotent Session.after_begin hook for the tenant setting."""
     global _after_begin_registered
     if _after_begin_registered:
         return
@@ -156,14 +220,13 @@ def register_pg_rls_session_hooks() -> None:
 
 
 def ensure_pg_rls_on_engine(engine: Engine) -> None:
-    """Startup: install policies when enabled on Postgres."""
-    if not pg_rls_enabled():
-        return
+    """Install policies when this process is allowed to alter the schema.
+
+    Normal API startup on PostgreSQL does not call this. Alembic does.
+    """
     if engine.dialect.name != "postgresql":
-        logger.info("PG RLS enabled in config but dialect is %s — skipping", engine.dialect.name)
+        logger.info("PG RLS skipped; dialect is %s", engine.dialect.name)
         return
     with engine.begin() as connection:
-        # Bypass while installing policies / reading catalogs
-        set_rls_guc(connection, tenant_id=PROSOHM_TENANT_ID, bypass=True)
         count = apply_rls_policies(connection)
     logger.info("PG RLS policies applied on %s tables (force=%s)", count, pg_rls_force())

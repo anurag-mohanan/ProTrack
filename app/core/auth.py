@@ -21,6 +21,7 @@ def create_access_token(
     team_names: list[str] | None = None,
     impersonator_id: UUID | None = None,
     token_version: int = 0,
+    tenant_id: UUID | None = None,
 ) -> str:
     now = datetime.now(UTC)
     expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -44,6 +45,8 @@ def create_access_token(
         payload["team_names"] = team_names
     if impersonator_id is not None:
         payload["imp"] = str(impersonator_id)
+    if tenant_id is not None:
+        payload["tid"] = str(tenant_id)
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
@@ -79,6 +82,8 @@ def decode_access_token(token: str) -> TokenPayload:
         )
         token_version_raw = payload.get("tv", 0)
         token_version = token_version_raw if isinstance(token_version_raw, int) else 0
+        tenant_raw = payload.get("tid")
+        tenant_id = UUID(str(tenant_raw)) if tenant_raw else None
         return TokenPayload(
             sub=user_id,
             email=email,
@@ -92,6 +97,7 @@ def decode_access_token(token: str) -> TokenPayload:
             impersonator_id=UUID(impersonator_id) if impersonator_id else None,
             token_version=token_version,
             issued_at=issued_at,
+            tenant_id=tenant_id,
         )
     except (InvalidTokenError, ValueError, KeyError) as exc:
         raise InvalidTokenError("Could not validate credentials") from exc

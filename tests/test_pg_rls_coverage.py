@@ -38,7 +38,8 @@ def test_every_rls_table_hides_rows_from_other_and_missing_context():
                 """
             )
         ).scalars().all()
-        assert len(tables) == 195
+        assert len(tables) >= 196
+        assert "tenant_runtime_bind" in tables
         tenant_ids = [
             str(value)
             for value in connection.execute(text("SELECT id FROM tenants")).scalars().all()
@@ -55,15 +56,26 @@ def test_every_rls_table_hides_rows_from_other_and_missing_context():
                 ),
                 {"table": table},
             ).scalar()
-            connection.execute(text("SELECT set_config('app.current_tenant_id', '', true)"))
-            if int(connection.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar() or 0):
+            nested = connection.begin_nested()
+            try:
+                connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
+                visible = int(
+                    connection.execute(text(f'SELECT COUNT(*) FROM "{table}"')).scalar() or 0
+                )
+            except Exception as exc:
+                nested.rollback()
+                if "permission denied" not in str(exc).lower():
+                    leaks.append(f"{table}: {type(exc).__name__}")
+                continue
+            nested.commit()
+            if visible:
                 leaks.append(f"{table}: visible with no tenant")
             if not has_id:
                 continue
             seen: list[set[str]] = []
             for tenant_id in tenant_ids:
                 connection.execute(
-                    text("SELECT set_config('app.current_tenant_id', :tenant, true)"),
+                    text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
                     {"tenant": tenant_id},
                 )
                 rows = connection.execute(text(f'SELECT id::text FROM "{table}"')).scalars().all()

@@ -3,6 +3,9 @@ import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { MODULE_PROJECTS } from '../config/accessControl';
+import { accessContextFromUser, userHasModule } from '../utils/permissions';
 import { aiQueryKeys, fetchExecutiveWall } from '../api/ai';
 import { fetchTeams } from '../api/lookups';
 import { RoomTeamsDialog } from '../components/planningBoard/RoomTeamsDialog';
@@ -509,6 +512,8 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
 
 export default function PlanningBoardPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canOpenProjects = userHasModule(accessContextFromUser(user), MODULE_PROJECTS);
   const [searchParams] = useSearchParams();
   const lateRef = useRef<HTMLDivElement | null>(null);
   const upcomingRef = useRef<HTMLDivElement | null>(null);
@@ -596,6 +601,22 @@ export default function PlanningBoardPage() {
             sx={{ bgcolor: WALL.soft, color: WALL.muted, fontWeight: 700, height: 24 }}
           />
         )}
+        {canOpenProjects ? (
+          <Button
+            size="small"
+            onClick={() => navigate('/projects')}
+            sx={{
+              color: WALL.text,
+              border: `1px solid ${WALL.panelBorder}`,
+              fontWeight: 700,
+              textTransform: 'none',
+              px: 1.25,
+              '&:hover': { bgcolor: WALL.soft },
+            }}
+          >
+            Projects
+          </Button>
+        ) : null}
         <Button
           size="small"
           startIcon={<SettingsOutlinedIcon />}

@@ -139,7 +139,7 @@ def test_schema_revision_rls_and_exemptions(engine):
 
     assert revision == ALEMBIC_HEAD
     assert tables >= 197
-    assert forced >= 196
+    assert forced >= 197
     assert policies == 195
     assert {"alembic_version", "currencies", "tenants"} <= set(exempt)
     assert "auth_security_events" not in set(exempt)
@@ -236,9 +236,15 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
         db.close()
 
     with engine.connect() as raw:
+        raw.execute(text("SELECT public.protrack_clear_tenant_bind()"))
         assert raw.execute(text("SELECT id FROM customers")).all() == []
         assert raw.execute(text("SELECT id FROM contacts")).all() == []
         raw.execute(text("SELECT set_config('app.current_tenant_id', 'not-a-uuid', true)"))
+        assert raw.execute(text("SELECT id FROM customers")).all() == []
+        raw.execute(
+            text("SELECT set_config('app.current_tenant_id', :tenant, true)"),
+            {"tenant": str(tenant_a)},
+        )
         assert raw.execute(text("SELECT id FROM customers")).all() == []
         raw.rollback()
 
@@ -413,10 +419,15 @@ def test_background_job_uses_job_tenant(engine, db_factory, monkeypatch):
     set_tenant_id(tenant_a)
     db = db_factory()
     try:
-        enqueue_job(db, job_type="prediction_run", commit=True)
+        job = enqueue_job(db, job_type="prediction_run", commit=True)
         set_tenant_id(tenant_b)
-        processed = process_one(db)
+        processed = None
+        for _ in range(30):
+            processed = process_one(db)
+            if processed is None or processed.id == job.id:
+                break
         assert processed is not None
+        assert processed.id == job.id
         assert seen["tenant"] == tenant_a
         assert seen["job_tenant"] == tenant_a
         assert get_tenant_id() == tenant_b

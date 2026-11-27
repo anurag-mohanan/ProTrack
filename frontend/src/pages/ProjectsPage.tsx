@@ -36,6 +36,7 @@ import { ProjectStreamCards } from '../components/projects/command-center/Projec
 import { ProsohmButton } from '../components/ui/ProsohmButton';
 import { FilterDrawer, FilterToolbar } from '../components/ui/design-system';
 import { QUERY_STALE_TIMES } from '../config/queryConfig';
+import { MODULE_PLANNING_BOARD } from '../config/accessControl';
 import { useAuth } from '../context/AuthContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { useToast } from '../context/ToastContext';
@@ -65,7 +66,7 @@ import {
   loadProjectsPageSession,
   saveProjectsPageSession,
 } from '../utils/projectsPageSession';
-import { canArchiveProject, canCreateProject, canDeleteProject, canEditProject, canViewArchivedProjects, accessContextFromUser, isAdminRole } from '../utils/permissions';
+import { canArchiveProject, canCreateProject, canDeleteProject, canEditProject, canViewArchivedProjects, accessContextFromUser, isAdminRole, userHasModule } from '../utils/permissions';
 import {
   applyClassificationFilter,
   applyKpiQuickFilter,
@@ -883,7 +884,31 @@ export function ProjectsPage() {
               {subtitle}
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+            {userHasModule(access, MODULE_PLANNING_BOARD) ? (
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value="list"
+                aria-label="Project view"
+                onChange={(_event, next: string | null) => {
+                  if (next === 'board') navigate('/planning-board');
+                }}
+                sx={{
+                  '& .MuiToggleButton-root': {
+                    px: 1.1,
+                    py: 0.2,
+                    textTransform: 'none',
+                    fontWeight: 700,
+                    fontSize: '0.75rem',
+                    lineHeight: 1.4,
+                  },
+                }}
+              >
+                <ToggleButton value="list">List</ToggleButton>
+                <ToggleButton value="board">Planning Board</ToggleButton>
+              </ToggleButtonGroup>
+            ) : null}
             {showArchivedLink ? (
               <ProsohmButton
                 buttonVariant="outlined"

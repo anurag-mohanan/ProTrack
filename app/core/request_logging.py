@@ -75,12 +75,16 @@ def _bind_authenticated_tenant(request: Request) -> None:
             if user is None or not user.is_active or user.is_archived or user.is_deleted:
                 return
             tenant_id = user.tenant_id
-        else:
-            if len(identities) != 1:
+            if payload.tenant_id is not None and payload.tenant_id != tenant_id:
                 return
-            tenant_id = identities[0][1]
-        if payload.tenant_id is not None and payload.tenant_id != tenant_id:
-            return
+        else:
+            from app.db.auth_lookup import bind_tenant_from_identity
+
+            tenant_id = bind_tenant_from_identity(
+                db, identities, token_tenant_id=payload.tenant_id
+            )
+            if tenant_id is None:
+                return
         if not _header_tenant_matches(request, tenant_id):
             return
         set_tenant_id(tenant_id)
@@ -97,14 +101,19 @@ def _actor_label(request: Request) -> str:
     user = getattr(request.state, "user", None)
     if user is None:
         return "anonymous"
-    name = " ".join(
-        part
-        for part in (getattr(user, "first_name", None), getattr(user, "last_name", None))
-        if part
-    ).strip()
+    try:
+        from sqlalchemy import inspect as sa_inspect
+
+        unloaded = sa_inspect(user).unloaded
+    except Exception:
+        return "unknown"
+    first = None if "first_name" in unloaded else getattr(user, "first_name", None)
+    last = None if "last_name" in unloaded else getattr(user, "last_name", None)
+    email = None if "email" in unloaded else getattr(user, "email", None)
+    name = " ".join(part for part in (first, last) if part).strip()
     if name:
         return name
-    return getattr(user, "email", None) or str(getattr(user, "id", "unknown"))
+    return email or "unknown"
 
 
 class RequestLoggingMiddleware(BaseHTTPMiddleware):

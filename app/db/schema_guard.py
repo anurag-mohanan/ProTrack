@@ -10,7 +10,7 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-ALEMBIC_HEAD = "002_auth_lookup"
+ALEMBIC_HEAD = "003_tenant_bind"
 
 
 def uses_startup_schema_sync(engine: Engine) -> bool:

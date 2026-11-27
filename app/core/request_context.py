@@ -11,6 +11,8 @@ from uuid import UUID
 _client_ip: ContextVar[str | None] = ContextVar("protrack_client_ip", default=None)
 _user_agent: ContextVar[str | None] = ContextVar("protrack_user_agent", default=None)
 _tenant_id: ContextVar[UUID | None] = ContextVar("protrack_tenant_id", default=None)
+_user_id: ContextVar[UUID | None] = ContextVar("protrack_user_id", default=None)
+_job_id: ContextVar[UUID | None] = ContextVar("protrack_job_id", default=None)
 
 
 def set_request_context(ip: str | None, user_agent: str | None) -> None:
@@ -32,3 +34,19 @@ def get_user_agent() -> str | None:
 
 def get_tenant_id() -> UUID | None:
     return _tenant_id.get()
+
+
+def set_user_id(user_id: UUID | None) -> None:
+    _user_id.set(user_id)
+
+
+def get_user_id() -> UUID | None:
+    return _user_id.get()
+
+
+def set_job_id(job_id: UUID | None) -> None:
+    _job_id.set(job_id)
+
+
+def get_job_id() -> UUID | None:
+    return _job_id.get()

@@ -35,8 +35,8 @@ def _quote(name: str) -> str:
 
 def _set_tenant(connection, tenant: uuid.UUID | str | None) -> None:
     connection.execute(
-        text("SELECT set_config('app.current_tenant_id', :tenant, true)"),
-        {"tenant": "" if tenant is None else str(tenant)},
+        text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
+        {"tenant": None if tenant is None else str(tenant)},
     )
 
 
@@ -202,7 +202,12 @@ def _matrix(connection, names: list[str]) -> dict:
         if policy is None or not policy[1] or not policy[2] or policy[3] != "*" or not policy[4] or not policy[5]:
             failed.append(table)
             continue
-        if "tenant_id" not in (policy[4] or "") or "current_setting" not in (policy[4] or ""):
+        predicate = policy[4] or ""
+        check = policy[5] or ""
+        if "protrack_active_tenant()" not in predicate or "protrack_active_tenant()" not in check:
+            failed.append(table)
+            continue
+        if "current_setting" in predicate or "current_setting" in check:
             failed.append(table)
             continue
         pending.append(table)
@@ -420,7 +425,11 @@ def _exercise(context: dict, table, cols, parent_links, fk_names: set[str]) -> t
         text(f"SELECT COUNT(*) FROM {_quote(table)} WHERE tenant_id = :tenant"),
         {"tenant": TENANT_A},
     ).scalar()
-    _set_tenant(connection, "not-a-uuid")
+    try:
+        with connection.begin_nested():
+            _set_tenant(connection, "not-a-uuid")
+    except SQLAlchemyError:
+        pass
     invalid = connection.execute(text(f"SELECT COUNT(*) FROM {_quote(table)}")).scalar()
     _set_tenant(connection, TENANT_B)
     foreign = connection.execute(
@@ -458,7 +467,7 @@ def _exercise(context: dict, table, cols, parent_links, fk_names: set[str]) -> t
     denied_invalid = _denied(
         connection, sql, _fresh_payload(context, payload, cols, fk_names, TENANT_A), "not-a-uuid"
     )
-    if denied_invalid != "42501":
+    if denied_invalid not in {"42501", "22P02"}:
         return "FAIL", f"invalid_context_insert:{denied_invalid}"
     _set_tenant(connection, TENANT_A)
     try:

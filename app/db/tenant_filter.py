@@ -14,7 +14,14 @@ from uuid import UUID
 from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session, with_loader_criteria
 
-from app.core.request_context import get_tenant_id, set_tenant_id
+from app.core.request_context import (
+    get_job_id,
+    get_tenant_id,
+    get_user_id,
+    set_job_id,
+    set_tenant_id,
+    set_user_id,
+)
 
 _skip_tenant_filter: ContextVar[bool] = ContextVar(
     "protrack_skip_tenant_filter", default=False
@@ -69,11 +76,17 @@ def isolated_request_tenant() -> Iterator[None]:
     inherited from startup.
     """
     previous = get_tenant_id()
+    previous_user = get_user_id()
+    previous_job = get_job_id()
     set_tenant_id(None)
+    set_user_id(None)
+    set_job_id(None)
     try:
         yield
     finally:
         set_tenant_id(previous)
+        set_user_id(previous_user)
+        set_job_id(previous_job)
 
 
 @contextmanager

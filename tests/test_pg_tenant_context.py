@@ -1,9 +1,8 @@
-"""Tenant context boundary on PostgreSQL.
+"""Tenant context on PostgreSQL.
 
-``protrack_app`` is allowed to set ``app.current_tenant_id``. The policies stop
-queries that run without a tenant. They do not stop this role from choosing a
-tenant. The HTTP API must ignore a client tenant header that does not match
-the authenticated user.
+``set_config`` does not select a tenant. The application role cannot insert
+the bind row. It can still call ``protrack_bind_tenant`` with a tenant id.
+That remaining call is the shared-role limit, not a client header.
 """
 
 from __future__ import annotations
@@ -22,14 +21,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_runtime_role_can_set_the_tenant_setting_and_a_rollback_clears_it():
+def test_custom_setting_does_not_select_a_tenant_and_bind_does():
     url = ensure_phase4_database()
     assert "protrack_app" in url and "protrack_migrator" not in url
     engine = create_engine(url)
-    marker = uuid.uuid4()
-    with engine.connect() as first:
-        transaction = first.begin()
-        role = first.execute(
+    with engine.connect() as connection:
+        role = connection.execute(
             text(
                 """
                 SELECT current_user, r.rolsuper, r.rolbypassrls
@@ -39,28 +36,41 @@ def test_runtime_role_can_set_the_tenant_setting_and_a_rollback_clears_it():
         ).one()
         assert role[0] == "protrack_app"
         assert role[1] is False and role[2] is False
-        first.execute(
+        tenant = connection.execute(text("SELECT id FROM tenants LIMIT 1")).scalar()
+        assert tenant is not None
+        connection.execute(
             text("SELECT set_config('app.current_tenant_id', :tenant, true)"),
-            {"tenant": str(marker)},
+            {"tenant": str(tenant)},
         )
-        seen = first.execute(
-            text("SELECT current_setting('app.current_tenant_id', true)")
-        ).scalar()
-        assert seen == str(marker)
-        transaction.rollback()
-        cleared = first.execute(
-            text("SELECT current_setting('app.current_tenant_id', true)")
-        ).scalar()
-        assert cleared in {None, ""}
-    with engine.connect() as second:
-        reused = second.execute(
-            text("SELECT current_setting('app.current_tenant_id', true)")
-        ).scalar()
-        assert reused in {None, ""}
+        hidden = connection.execute(text("SELECT COUNT(*) FROM customers")).scalar()
+        assert hidden == 0
+        denied = False
+        try:
+            connection.execute(
+                text(
+                    "INSERT INTO tenant_runtime_bind (backend_pid, tenant_id) "
+                    "VALUES (pg_backend_pid(), :tenant)"
+                ),
+                {"tenant": tenant},
+            )
+        except Exception:
+            denied = True
+            connection.rollback()
+        assert denied is True
+        connection.execute(
+            text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
+            {"tenant": tenant},
+        )
+        visible = connection.execute(text("SELECT COUNT(*) FROM customers")).scalar()
+        assert visible is not None
+        connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
+        cleared = connection.execute(text("SELECT COUNT(*) FROM customers")).scalar()
+        assert cleared == 0
+        connection.rollback()
     engine.dispose()
 
 
-def test_identity_functions_return_only_id_and_tenant_and_users_stay_hidden():
+def test_identity_functions_return_only_the_user_id():
     url = ensure_phase4_database()
     engine = create_engine(url)
     with engine.connect() as connection:
@@ -92,8 +102,8 @@ def test_identity_functions_return_only_id_and_tenant_and_users_stay_hidden():
             {"email": "phase4-a@example.com"},
         ).mappings().all()
         assert len(rows) == 1
-        assert set(rows[0]) == {"id", "tenant_id"}
-        assert str(rows[0]["tenant_id"]) == "11111111-1111-4111-8111-111111111111"
+        assert set(rows[0]) == {"id"}
+        assert "tenant_id" not in rows[0]
         hidden_users = connection.execute(text("SELECT COUNT(*) FROM users")).scalar()
         hidden_events = connection.execute(
             text("SELECT COUNT(*) FROM auth_security_events")

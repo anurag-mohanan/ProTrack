@@ -51,7 +51,7 @@ def get_user_by_email(db: Session, email: str) -> User | None:
     if identities is not None:
         if bind_tenant_from_identity(db, identities) is None:
             return None
-        return db.get(User, identities[0][0])
+        return db.get(User, identities[0])
     with without_tenant_filter():
         rows = list(
             db.scalars(select(User).where(func.lower(User.email) == normalized)).all()

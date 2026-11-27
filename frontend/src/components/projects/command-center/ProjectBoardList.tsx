@@ -2,7 +2,6 @@ import {
   Box,
   Chip,
   IconButton,
-  LinearProgress,
   Menu,
   MenuItem,
   Stack,
@@ -13,6 +12,7 @@ import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Customer, Project, Stream, Team, User } from '../../../types';
 import { designTokens } from '../../../theme/designTokens';
 import { formatDate, formatDisplayValue, formatNumber } from '../../../utils/format';
+import { isOverdueProject } from '../../../utils/projectCommandCenter';
 import { buildProjectTableRows, type ProjectTableRow } from '../ProjectTable';
 
 /**
@@ -20,10 +20,10 @@ import { buildProjectTableRows, type ProjectTableRow } from '../ProjectTable';
  * metric columns stay compact and readable.
  */
 const BOARD_COLUMNS =
-  'minmax(64px, 88px) minmax(0, 1fr) minmax(120px, 160px) minmax(96px, 120px) minmax(88px, 110px) 40px';
-const BOARD_COLUMN_GAP = 2;
-const BOARD_ROW_PY = 1.1;
-const BOARD_ROW_PX = 1.75;
+  'minmax(72px, 96px) minmax(0, 1.6fr) minmax(120px, 180px) minmax(88px, 110px) minmax(72px, 88px) 32px';
+const BOARD_COLUMN_GAP = 1.25;
+const BOARD_ROW_PY = 0.45;
+const BOARD_ROW_PX = 1;
 
 const boardGridSx = {
   display: 'grid',
@@ -31,7 +31,7 @@ const boardGridSx = {
   columnGap: BOARD_COLUMN_GAP,
   alignItems: 'center',
   width: '100%',
-  minWidth: '100%',
+  minWidth: 720,
   boxSizing: 'border-box',
 } as const;
 
@@ -103,8 +103,8 @@ function BoardHeader() {
     >
       {cell('Tool')}
       {cell('Project')}
+      {cell('Team')}
       {cell('Hours')}
-      {cell('Progress')}
       {cell('Due', { textAlign: 'right' })}
       <span />
     </Box>
@@ -183,7 +183,7 @@ function ProjectBoardRow({
         ...boardGridSx,
         px: BOARD_ROW_PX,
         py: BOARD_ROW_PY,
-        rowGap: 0.35,
+        minHeight: 36,
         borderBottom: '1px solid',
         borderColor: 'divider',
         borderLeft: `3px solid ${health.main}`,
@@ -194,29 +194,13 @@ function ProjectBoardRow({
         '&:hover': { bgcolor: 'action.hover' },
       }}
     >
-      <Typography sx={{ fontWeight: 800, fontSize: '0.85rem', lineHeight: 1.35 }} noWrap>
+      <Typography sx={{ fontWeight: 800, fontSize: '0.78rem', lineHeight: 1.2 }} noWrap>
         {row.tool_number}
       </Typography>
 
-      <Box sx={{ minWidth: 0, pr: 0.5 }}>
-        <Stack direction="row" spacing={0.5} sx={{ mb: 0.35, flexWrap: 'wrap' }}>
-          {row.project_classification === 'full_design' ? (
-            <Chip
-              size="small"
-              label="Full Design"
-              sx={{ height: 18, fontSize: '0.58rem', fontWeight: 800 }}
-            />
-          ) : null}
-          {row.project_classification === 'small_task' ? (
-            <Chip
-              size="small"
-              label={row.small_task_type_name ? `Small Task · ${row.small_task_type_name}` : 'Small Task'}
-              sx={{ height: 18, fontSize: '0.58rem', fontWeight: 800 }}
-            />
-          ) : null}
-        </Stack>
-        <Typography sx={{ fontWeight: 700, fontSize: '0.8rem', lineHeight: 1.35 }} noWrap>
-          {formatDisplayValue(stage)}
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.78rem', lineHeight: 1.2 }} noWrap>
+          {formatDisplayValue(row.part_description)}
           {row.customerName ? (
             <Box component="span" sx={{ color: 'text.secondary', fontWeight: 600 }}>
               {' · '}
@@ -227,79 +211,50 @@ function ProjectBoardRow({
         <Typography
           variant="caption"
           color="text.secondary"
-          sx={{ display: 'block', fontWeight: 600, lineHeight: 1.35, fontSize: '0.7rem', mt: 0.25 }}
+          sx={{ display: 'block', fontWeight: 600, lineHeight: 1.15, fontSize: '0.68rem' }}
           noWrap
-          title={peopleLabel}
         >
-          {peopleLabel}
+          {stage}
+          {row.project_classification === 'small_task' ? ' · Small task' : ''}
+          {isOnHold(row) ? ' · On hold' : ''}
+          {` · ${Math.round(percent)}%`}
         </Typography>
-      </Box>
-
-      <Box sx={{ minWidth: 0, pr: 0.5 }}>
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            fontWeight: 700,
-            fontVariantNumeric: 'tabular-nums',
-            lineHeight: 1.35,
-            color: 'text.secondary',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          Q {formatNumber(quoted, 0)} · A {formatNumber(actual, 0)}
-        </Typography>
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            fontWeight: 800,
-            fontVariantNumeric: 'tabular-nums',
-            lineHeight: 1.35,
-            color: varianceColor,
-            mt: 0.25,
-          }}
-        >
-          {varianceLabel}
-        </Typography>
-      </Box>
-
-      <Box sx={{ minWidth: 0, pr: 0.5 }}>
-        <Typography
-          variant="caption"
-          sx={{
-            display: 'block',
-            fontWeight: 800,
-            fontVariantNumeric: 'tabular-nums',
-            fontSize: '0.72rem',
-            lineHeight: 1.3,
-            mb: 0.4,
-          }}
-        >
-          {Math.round(percent)}%
-        </Typography>
-        <LinearProgress
-          variant="determinate"
-          value={percent}
-          sx={{
-            height: 6,
-            borderRadius: 999,
-            bgcolor: health.soft,
-            '& .MuiLinearProgress-bar': { bgcolor: health.main, borderRadius: 999 },
-          }}
-        />
       </Box>
 
       <Typography
         variant="caption"
         color="text.secondary"
+        sx={{ fontWeight: 600, fontSize: '0.72rem', lineHeight: 1.2 }}
+        noWrap
+        title={peopleLabel}
+      >
+        {peopleLabel}
+      </Typography>
+
+      <Typography
+        variant="caption"
+        sx={{
+          fontWeight: 700,
+          fontVariantNumeric: 'tabular-nums',
+          lineHeight: 1.2,
+          color: varianceColor,
+          whiteSpace: 'nowrap',
+          fontSize: '0.72rem',
+        }}
+      >
+        {formatNumber(quoted, 0)}/{formatNumber(actual, 0)} {varianceLabel}
+      </Typography>
+
+      <Typography
+        variant="caption"
         sx={{
           fontWeight: 700,
           textAlign: 'right',
           fontVariantNumeric: 'tabular-nums',
           fontSize: '0.75rem',
-          lineHeight: 1.35,
+          lineHeight: 1.2,
           pr: 0.25,
+          color: isOverdueProject(row) ? designTokens.semantic.danger : 'text.secondary',
         }}
         noWrap
       >
@@ -393,7 +348,7 @@ function BoardShell({ children }: { children: ReactNode }) {
         border: '1px solid',
         borderColor: 'divider',
         borderRadius: 1.5,
-        overflow: 'hidden',
+        overflowX: 'auto',
         bgcolor: 'background.paper',
         boxSizing: 'border-box',
       }}

@@ -76,15 +76,13 @@ def _role_name(role: str) -> str:
 
 
 def tenant_isolation_predicate() -> str:
-    """Null unless the transaction setting is a single UUID. No tenant id is hardcoded."""
-    return """
-CASE
-  WHEN current_setting('app.current_tenant_id', true)
-       ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-  THEN current_setting('app.current_tenant_id', true)::uuid
-  ELSE NULL
-END
-"""
+    """Tenant comes from the bind table, not from a setting the application role can set.
+
+    ``protrack_active_tenant()`` reads ``tenant_runtime_bind`` for this backend.
+    The application role cannot insert into that table. ``set_config`` does not
+    change the predicate. No tenant id is hardcoded.
+    """
+    return "public.protrack_active_tenant()"
 
 
 def apply_rls_policies(connection: Connection, *, force: bool | None = None) -> int:
@@ -166,31 +164,47 @@ def set_rls_guc(
     tenant_id: UUID | None = None,
     bypass: bool = False,
 ) -> None:
-    """Bind the tenant for this transaction only.
+    """Bind this backend to one tenant for the current transaction.
 
     ``bypass`` is accepted so older callers keep working, and it is ignored.
-    A missing tenant becomes an empty setting, which the policy treats as no access.
+    A missing user, job, and tenant clears the bind. An empty bind matches no rows.
 
-    Any session using ``protrack_app`` can call ``set_config`` for this setting.
-    PostgreSQL does not provide a grant that restricts a custom setting to a
-    helper function. The setting therefore stops accidental queries that omit
-    a tenant filter. It does not stop application code that is allowed to run
-    as ``protrack_app`` from selecting another tenant on purpose.
+    The policy does not read ``app.current_tenant_id``. Setting that custom
+    variable no longer selects a tenant. The bind row is written only by
+    security-definer functions. ``protrack_app`` cannot insert it directly.
+
+    A session that can execute ``protrack_bind_tenant`` can still name a tenant.
+    That is the remaining limit of one shared application role. HTTP requests
+    prefer ``protrack_bind_user``, and jobs prefer ``protrack_bind_job``, so
+    those paths do not send a tenant id into PostgreSQL.
     """
     del bypass
-    if tenant_id is None:
+    if connection.dialect.name != "postgresql":
+        return
+    from app.core.request_context import get_job_id, get_user_id
+
+    user_id = get_user_id()
+    job_id = get_job_id()
+    if user_id is None and job_id is None and tenant_id is None:
         try:
             tenant_id = resolve_effective_tenant_id()
         except MissingTenantContext:
             tenant_id = get_tenant_id()
-    tid = "" if tenant_id is None else str(tenant_id)
+    if job_id is not None:
+        connection.execute(
+            text("SELECT public.protrack_bind_job(CAST(:jid AS uuid))"),
+            {"jid": str(job_id)},
+        )
+        return
+    if user_id is not None:
+        connection.execute(
+            text("SELECT public.protrack_bind_user(CAST(:uid AS uuid))"),
+            {"uid": str(user_id)},
+        )
+        return
     connection.execute(
-        text("SELECT set_config('app.current_tenant_id', :tid, true)"),
-        {"tid": tid},
-    )
-    connection.execute(
-        text("SELECT set_config('app.tenant_id', :tid, true)"),
-        {"tid": tid},
+        text("SELECT public.protrack_bind_tenant(CAST(:tid AS uuid))"),
+        {"tid": None if tenant_id is None else str(tenant_id)},
     )
 
 
@@ -211,7 +225,12 @@ def _on_after_begin(session: Session, _transaction: Any, connection: Connection)
 
 
 def register_pg_rls_session_hooks() -> None:
-    """Idempotent Session.after_begin hook for the tenant setting."""
+    """Bind the tenant at the start of each transaction.
+
+    The bind is overwritten or cleared in that transaction. A connection is
+    not committed from the pool hook, because that commit expires objects the
+    request session still holds.
+    """
     global _after_begin_registered
     if _after_begin_registered:
         return

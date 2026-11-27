@@ -81,6 +81,9 @@ def claim_next_job(db: Session) -> BackgroundJob | None:
         )
     for tid in tenant_ids:
         with use_tenant(tid):
+            from app.db.pg_rls import sync_session_rls
+
+            sync_session_rls(db)
             row = None
             try:
                 row = db.scalar(
@@ -219,6 +222,11 @@ def _run_job(db: Session, row: BackgroundJob) -> None:
         if tenant is None or not tenant.is_active:
             raise ValueError("Background job tenant is missing or inactive")
         set_tenant_id(row.tenant_id)
+        from app.core.request_context import set_job_id
+        from app.db.pg_rls import sync_session_rls
+
+        set_job_id(row.id)
+        sync_session_rls(db)
         _execute(db, row)
         complete_job(db, row)
     except Exception as exc:
@@ -226,10 +234,18 @@ def _run_job(db: Session, row: BackgroundJob) -> None:
         try:
             if row.tenant_id is not None:
                 set_tenant_id(row.tenant_id)
+                from app.core.request_context import set_job_id
+                from app.db.pg_rls import sync_session_rls
+
+                set_job_id(row.id)
+                sync_session_rls(db)
             complete_job(db, row, error=str(exc))
         except Exception:
             logger.exception("Could not record failure for job %s", row.id)
     finally:
+        from app.core.request_context import set_job_id
+
+        set_job_id(None)
         set_tenant_id(previous)
 
 

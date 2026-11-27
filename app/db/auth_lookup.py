@@ -10,14 +10,12 @@ duplicate cannot be guessed into a tenant.
 The API connection remains ``protrack_app``. Business tables keep their
 tenant policies. This module does not grant a general exception on ``users``.
 
-A session that can execute these functions learns the tenant id for an email,
-user id, or SSO subject. That is required so login can set the transaction
-tenant before row-level security allows the user row to be read. Hiding the
-column would not close the path: the same role could bind that tenant and
-read it. Closing it needs a separate authentication role whose credentials
-are not available on the business connection. This module does not create
-that role, because the API would then hold both passwords and the boundary
-would be unchanged for a compromised application process.
+The lookup functions return only ``id``. They do not return ``tenant_id``.
+Login binds that user and then reads the user row under row-level security.
+A session that can also execute ``protrack_bind_user`` can still learn the
+tenant afterwards, because the user row is visible once the bind succeeds.
+Closing that path needs a credential the application role cannot forge.
+This module does not add a second database role for the API process to hold.
 """
 
 from __future__ import annotations
@@ -52,57 +50,65 @@ def lookup_identities(
     email: str | None = None,
     user_id: UUID | None = None,
     subject: str | None = None,
-) -> list[tuple[UUID, UUID]] | None:
-    """Return matching ``(id, tenant_id)`` pairs.
+) -> list[UUID] | None:
+    """Return matching user ids.
 
     ``None`` means this is not PostgreSQL, so the caller uses the ORM without
     a database function. An empty list means the identity does not exist.
+    The functions do not return ``tenant_id``. The tenant is taken from the
+    user row after ``protrack_bind_user`` has bound this backend.
     """
     if not _is_postgres(db):
         return None
     if email is not None:
-        statement = text(
-            "SELECT id, tenant_id FROM protrack_auth_lookup_email(:email)"
-        )
+        statement = text("SELECT id FROM protrack_auth_lookup_email(:email)")
         params: dict[str, Any] = {"email": email}
     elif user_id is not None:
-        statement = text(
-            "SELECT id, tenant_id FROM protrack_auth_lookup_id(:user_id)"
-        )
+        statement = text("SELECT id FROM protrack_auth_lookup_id(:user_id)")
         params = {"user_id": user_id}
     elif subject is not None:
-        statement = text(
-            "SELECT id, tenant_id FROM protrack_auth_lookup_subject(:subject)"
-        )
+        statement = text("SELECT id FROM protrack_auth_lookup_subject(:subject)")
         params = {"subject": subject}
     else:
         raise ValueError("An email, user id, or SSO subject is required.")
     rows = db.execute(statement, params).all()
-    return [(row[0], row[1]) for row in rows]
+    return [row[0] for row in rows]
 
 
 def bind_tenant_from_identity(
     db: Session,
-    identities: list[tuple[UUID, UUID]] | None,
+    identities: list[UUID] | None,
     *,
     token_tenant_id: UUID | None = None,
 ) -> UUID | None:
-    """Set the request tenant from a single identity match.
+    """Bind the backend from one user id, then publish that user's tenant.
 
-    A token tenant that disagrees is rejected and does not change context.
-    More than one match does not choose a tenant.
+    The lookup result does not carry a tenant. A token tenant that disagrees
+    clears the bind and does not choose the other tenant. More than one match
+    does not choose a user.
     """
     if identities is None:
         return None
     if len(identities) != 1:
         return None
-    _user_id, tenant_id = identities[0]
+    user_id = identities[0]
+    from app.core.request_context import set_user_id
+
+    set_user_id(user_id)
+    tenant_id = db.execute(
+        text("SELECT public.protrack_bind_user(CAST(:uid AS uuid))"),
+        {"uid": str(user_id)},
+    ).scalar()
+    if tenant_id is None:
+        set_user_id(None)
+        set_tenant_id(None)
+        return None
     if token_tenant_id is not None and token_tenant_id != tenant_id:
+        db.execute(text("SELECT public.protrack_bind_tenant(NULL)"))
+        set_user_id(None)
+        set_tenant_id(None)
         return None
     set_tenant_id(tenant_id)
-    from app.db.pg_rls import sync_session_rls
-
-    sync_session_rls(db)
     return tenant_id
 
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useContext } from 'react';
 import {
   Box,
   Collapse,
@@ -11,6 +12,7 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { useSessionExpandedSections } from '../../../hooks/useSessionExpandedSections';
+import { FormDensityContext } from './FormDensityContext';
 
 interface CollapsibleFormSectionProps {
   sectionId: string;
@@ -32,6 +34,7 @@ export function CollapsibleFormSection({
   children,
 }: CollapsibleFormSectionProps) {
   const theme = useTheme();
+  const dense = useContext(FormDensityContext);
   const { isExpanded, toggleExpanded } = useSessionExpandedSections(storageKey);
   const expanded = isExpanded(sectionId, defaultExpanded);
 
@@ -56,8 +59,8 @@ export function CollapsibleFormSection({
           }
         }}
         sx={{
-          px: 2.5,
-          py: 2,
+          px: dense ? 1.25 : 2.5,
+          py: dense ? 0.75 : 2,
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
@@ -71,8 +74,8 @@ export function CollapsibleFormSection({
           {Icon ? (
             <Box
               sx={{
-                width: 32,
-                height: 32,
+                width: dense ? 22 : 32,
+                height: dense ? 22 : 32,
                 borderRadius: 2,
                 display: 'grid',
                 placeItems: 'center',
@@ -109,8 +112,8 @@ export function CollapsibleFormSection({
         </IconButton>
       </Box>
       <Collapse in={expanded}>
-        <Box sx={{ px: 2.5, pb: 2.5 }}>
-          <Grid container spacing={2.5}>
+        <Box sx={{ px: dense ? 1.25 : 2.5, pb: dense ? 1.25 : 2.5 }}>
+          <Grid container spacing={dense ? 1.25 : 2.5}>
             {children}
           </Grid>
         </Box>

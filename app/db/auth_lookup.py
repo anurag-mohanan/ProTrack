@@ -3,19 +3,19 @@
 PostgreSQL row-level security hides ``users`` until ``app.current_tenant_id``
 is set, and login cannot know the tenant until it has read the user. The
 lookup functions are SECURITY DEFINER routines owned by ``protrack_migrator``.
-That role has BYPASSRLS. Each function returns only ``id`` and ``tenant_id``
-for one email, one user id, or one SSO subject, and at most two rows so a
-duplicate cannot be guessed into a tenant.
+That role has BYPASSRLS. Each function returns only ``id`` for one email,
+one user id, or one SSO subject, and at most two rows so a duplicate cannot
+be guessed into a tenant.
 
 The API connection remains ``protrack_app``. Business tables keep their
 tenant policies. This module does not grant a general exception on ``users``.
 
 The lookup functions return only ``id``. They do not return ``tenant_id``.
-Login binds that user and then reads the user row under row-level security.
-A session that can also execute ``protrack_bind_user`` can still learn the
-tenant afterwards, because the user row is visible once the bind succeeds.
-Closing that path needs a credential the application role cannot forge.
-This module does not add a second database role for the API process to hold.
+``protrack_bind_user`` returns void. Login then reads the user row under
+row-level security, which is how an authorized session learns its tenant.
+A SQL caller who knows a user id can still do that same bind-then-read.
+``protrack_bind_tenant`` is not granted to the application role, so a tenant
+UUID alone is not enough.
 """
 
 from __future__ import annotations
@@ -95,16 +95,26 @@ def bind_tenant_from_identity(
     from app.core.request_context import set_user_id
 
     set_user_id(user_id)
-    tenant_id = db.execute(
-        text("SELECT public.protrack_bind_user(CAST(:uid AS uuid))"),
-        {"uid": str(user_id)},
-    ).scalar()
+    try:
+        db.execute(
+            text("SELECT public.protrack_bind_user(CAST(:uid AS uuid))"),
+            {"uid": str(user_id)},
+        )
+    except Exception:
+        db.rollback()
+        set_user_id(None)
+        set_tenant_id(None)
+        return None
+    from app.models.models import User
+
+    user = db.get(User, user_id)
+    tenant_id = None if user is None else user.tenant_id
     if tenant_id is None:
         set_user_id(None)
         set_tenant_id(None)
         return None
     if token_tenant_id is not None and token_tenant_id != tenant_id:
-        db.execute(text("SELECT public.protrack_bind_tenant(NULL)"))
+        db.execute(text("SELECT public.protrack_clear_tenant_bind()"))
         set_user_id(None)
         set_tenant_id(None)
         return None

@@ -33,17 +33,48 @@ def _quote(name: str) -> str:
     return f'"{name}"'
 
 
+MEMBER_FOR: dict[str, str] = {}
+
+
 def _set_tenant(connection, tenant: uuid.UUID | str | None) -> None:
+    if tenant is None:
+        connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
+        return
+    user_id = MEMBER_FOR.get(str(tenant), str(tenant))
     connection.execute(
-        text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
-        {"tenant": None if tenant is None else str(tenant)},
+        text("SELECT public.protrack_bind_user(CAST(:user_id AS uuid))"),
+        {"user_id": user_id},
     )
 
 
 def test_rls_matrix_covers_every_tenant_table():
+    from tests.pg_membership import seed_member
+    from tests.pg_phase4_support import MIGRATOR_URL
+
     url = ensure_phase4_database()
     assert "protrack_app" in url
     assert "protrack_empty" not in url
+    migrator = create_engine(MIGRATOR_URL)
+    with migrator.begin() as connection:
+        for tenant, slug, name in (
+            (TENANT_A, "phase4-matrix-a", "Phase4 Matrix A"),
+            (TENANT_B, "phase4-matrix-b", "Phase4 Matrix B"),
+        ):
+            connection.execute(
+                text(
+                    "INSERT INTO tenants (id, slug, name, edition, is_active) "
+                    "VALUES (:id, :slug, :name, 'enterprise', true) "
+                    "ON CONFLICT (id) DO NOTHING"
+                ),
+                {"id": tenant, "slug": slug, "name": name},
+            )
+    MEMBER_FOR[str(TENANT_A)] = str(
+        seed_member(MIGRATOR_URL, TENANT_A, f"phase10-matrix-a-{uuid.uuid4().hex[:8]}@example.com")
+    )
+    MEMBER_FOR[str(TENANT_B)] = str(
+        seed_member(MIGRATOR_URL, TENANT_B, f"phase10-matrix-b-{uuid.uuid4().hex[:8]}@example.com")
+    )
+    migrator.dispose()
     engine = create_engine(url)
     names = list(rls_table_names())
     with engine.connect() as connection:
@@ -164,11 +195,17 @@ def _matrix(connection, names: list[str]) -> dict:
     tenant_tables = set(names)
     _set_tenant(connection, None)
     connection.execute(
-        text("INSERT INTO tenants (id, slug, name, edition, is_active) VALUES (:id, :slug, :name, 'enterprise', true)"),
+        text(
+            "INSERT INTO tenants (id, slug, name, edition, is_active) "
+            "VALUES (:id, :slug, :name, 'enterprise', true) ON CONFLICT (id) DO NOTHING"
+        ),
         {"id": TENANT_A, "slug": "phase4-matrix-a", "name": "Phase4 Matrix A"},
     )
     connection.execute(
-        text("INSERT INTO tenants (id, slug, name, edition, is_active) VALUES (:id, :slug, :name, 'enterprise', true)"),
+        text(
+            "INSERT INTO tenants (id, slug, name, edition, is_active) "
+            "VALUES (:id, :slug, :name, 'enterprise', true) ON CONFLICT (id) DO NOTHING"
+        ),
         {"id": TENANT_B, "slug": "phase4-matrix-b", "name": "Phase4 Matrix B"},
     )
     connection.execute(

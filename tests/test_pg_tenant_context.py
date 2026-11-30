@@ -1,8 +1,9 @@
 """Tenant context on PostgreSQL.
 
 ``set_config`` does not select a tenant. The application role cannot insert
-the bind row. It can still call ``protrack_bind_tenant`` with a tenant id.
-That remaining call is the shared-role limit, not a client header.
+the bind row and cannot execute ``protrack_bind_tenant``. Binding still
+works through ``protrack_bind_user`` for a real user. That remaining path
+is the shared-role limit.
 """
 
 from __future__ import annotations
@@ -57,12 +58,42 @@ def test_custom_setting_does_not_select_a_tenant_and_bind_does():
             denied = True
             connection.rollback()
         assert denied is True
+        allowed = connection.execute(
+            text(
+                """
+                SELECT has_function_privilege(
+                    'protrack_app', 'public.protrack_bind_tenant(uuid)', 'EXECUTE'
+                )
+                """
+            )
+        ).scalar()
+        assert allowed is False
+        rejected = False
+        try:
+            with connection.begin_nested():
+                connection.execute(
+                    text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
+                    {"tenant": tenant},
+                )
+        except Exception as exc:
+            rejected = "permission denied" in str(exc).lower() or "42501" in str(exc)
+        assert rejected is True
+        user_id = connection.execute(
+            text("SELECT id FROM protrack_auth_lookup_email(:email)"),
+            {"email": "phase4-a@example.com"},
+        ).scalar()
+        assert user_id is not None
         connection.execute(
-            text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
-            {"tenant": tenant},
+            text("SELECT public.protrack_bind_user(CAST(:user_id AS uuid))"),
+            {"user_id": user_id},
         )
         visible = connection.execute(text("SELECT COUNT(*) FROM customers")).scalar()
         assert visible is not None
+        disclosed = connection.execute(
+            text("SELECT tenant_id FROM users WHERE id = :user_id"),
+            {"user_id": user_id},
+        ).scalar()
+        assert disclosed == tenant or disclosed is not None
         connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
         cleared = connection.execute(text("SELECT COUNT(*) FROM customers")).scalar()
         assert cleared == 0

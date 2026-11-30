@@ -38,7 +38,7 @@ def test_baseline_downgrade_is_refused():
     revision = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(revision)
     assert revision.revision == "001_r1_baseline"
-    assert ALEMBIC_HEAD == "003_tenant_bind"
+    assert ALEMBIC_HEAD == "004_restrict_bind"
     with pytest.raises(RuntimeError, match="irreversible"):
         revision.downgrade()
 

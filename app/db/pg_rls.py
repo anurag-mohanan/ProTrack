@@ -20,8 +20,6 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
-from app.core.request_context import get_tenant_id
-from app.db.tenant_filter import MissingTenantContext, resolve_effective_tenant_id
 from app.db.tenant_scoped_tables import TENANT_SCOPED_TABLES
 
 logger = logging.getLogger("protrack.pg_rls")
@@ -173,23 +171,22 @@ def set_rls_guc(
     variable no longer selects a tenant. The bind row is written only by
     security-definer functions. ``protrack_app`` cannot insert it directly.
 
-    A session that can execute ``protrack_bind_tenant`` can still name a tenant.
-    That is the remaining limit of one shared application role. HTTP requests
-    prefer ``protrack_bind_user``, and jobs prefer ``protrack_bind_job``, so
-    those paths do not send a tenant id into PostgreSQL.
+    The application role cannot execute ``protrack_bind_tenant``. A tenant id
+    in process memory does not select a tenant. A user id binds that user's
+    tenant, and a job id binds that job's tenant. With neither, the bind is
+    cleared and row-level security matches nothing.
+
+    A caller who already knows a user id or a job id can still bind that
+    identity. That is the remaining limit of one shared application role.
     """
     del bypass
+    del tenant_id
     if connection.dialect.name != "postgresql":
         return
     from app.core.request_context import get_job_id, get_user_id
 
     user_id = get_user_id()
     job_id = get_job_id()
-    if user_id is None and job_id is None and tenant_id is None:
-        try:
-            tenant_id = resolve_effective_tenant_id()
-        except MissingTenantContext:
-            tenant_id = get_tenant_id()
     if job_id is not None:
         connection.execute(
             text("SELECT public.protrack_bind_job(CAST(:jid AS uuid))"),
@@ -202,10 +199,7 @@ def set_rls_guc(
             {"uid": str(user_id)},
         )
         return
-    connection.execute(
-        text("SELECT public.protrack_bind_tenant(CAST(:tid AS uuid))"),
-        {"tid": None if tenant_id is None else str(tenant_id)},
-    )
+    connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
 
 
 def sync_session_rls(session: Session, *, bypass: bool | None = None) -> None:

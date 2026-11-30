@@ -16,7 +16,8 @@ import pytest
 from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.orm import selectinload, sessionmaker
 
-from app.core.request_context import set_tenant_id
+from app.core.request_context import set_tenant_id, set_user_id
+from tests.pg_membership import seed_member
 from app.db.import_models import import_all_models
 from app.db.pg_rls import register_pg_rls_session_hooks
 
@@ -26,6 +27,30 @@ pytestmark = pytest.mark.skipif(
 )
 
 APP_URL = os.getenv("PROTRACK_APP_DATABASE_URL", "")
+_MEMBERS: dict[uuid.UUID, uuid.UUID] = {}
+
+
+def _migrator_url() -> str:
+    return APP_URL.replace(
+        "protrack_app:protrack_app_dev",
+        "protrack_migrator:protrack_migrator_dev",
+    )
+
+
+def _bind(tenant_id: uuid.UUID) -> None:
+    if tenant_id not in _MEMBERS:
+        _MEMBERS[tenant_id] = seed_member(
+            _migrator_url(),
+            tenant_id,
+            f"phase10-{tenant_id.hex[:12]}@example.com",
+        )
+    set_user_id(_MEMBERS[tenant_id])
+    set_tenant_id(tenant_id)
+
+
+def _clear() -> None:
+    set_user_id(None)
+    set_tenant_id(None)
 
 
 @pytest.fixture(scope="module")
@@ -165,7 +190,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
         )
 
     def add_customer(tenant_id: uuid.UUID, name: str, code: str) -> tuple[uuid.UUID, uuid.UUID]:
-        set_tenant_id(tenant_id)
+        _bind(tenant_id)
         db = db_factory()
         try:
             customer = Customer(name=name, code=code, is_active=True)
@@ -187,7 +212,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     customer_a, contact_a = add_customer(tenant_a, "Alpha Customer", f"A{tenant_a.hex[:6]}")
     customer_b, contact_b = add_customer(tenant_b, "Beta Customer", f"B{tenant_b.hex[:6]}")
 
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     db = db_factory()
     try:
         visible = set(db.scalars(select(Customer.id)).all())
@@ -215,7 +240,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(tenant_b)
+    _bind(tenant_b)
     db = db_factory()
     try:
         visible = set(db.scalars(select(Customer.id)).all())
@@ -225,7 +250,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(None)
+    _clear()
     db = db_factory()
     try:
         from app.db.tenant_filter import MissingTenantContext
@@ -248,7 +273,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
         assert raw.execute(text("SELECT id FROM customers")).all() == []
         raw.rollback()
 
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     db = db_factory()
     try:
         smuggled = Customer(name="Smuggled", code=f"S{tenant_b.hex[:6]}", tenant_id=tenant_b)
@@ -259,7 +284,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(None)
+    _clear()
     db = db_factory()
     try:
         db.add(Customer(name="No tenant", code=f"N{tenant_a.hex[:6]}", tenant_id=tenant_a))
@@ -269,7 +294,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     db = db_factory()
     try:
         moved = db.get(Customer, customer_a)
@@ -294,7 +319,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     db = db_factory()
     try:
         gone = db.execute(delete(Contact).where(Contact.id == contact_a))
@@ -305,7 +330,7 @@ def test_select_insert_update_delete_raw_sql_and_relationships(engine, db_factor
     finally:
         db.close()
 
-    set_tenant_id(None)
+    _clear()
     db = db_factory()
     try:
         blocked = db.execute(text("DELETE FROM customers WHERE id = :id"), {"id": customer_b})
@@ -333,7 +358,7 @@ def test_pooled_connection_does_not_keep_tenant(engine, db_factory):
         )
 
     def insert(tenant_id: uuid.UUID, name: str) -> uuid.UUID:
-        set_tenant_id(tenant_id)
+        _bind(tenant_id)
         db = db_factory()
         try:
             row = Customer(name=name, code=f"P{tenant_id.hex[:6]}", is_active=True)
@@ -346,7 +371,7 @@ def test_pooled_connection_does_not_keep_tenant(engine, db_factory):
     customer_a = insert(tenant_a, "Pool Alpha")
     customer_b = insert(tenant_b, "Pool Beta")
 
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     first = db_factory()
     try:
         pid_a = first.execute(text("SELECT pg_backend_pid()")).scalar()
@@ -356,7 +381,7 @@ def test_pooled_connection_does_not_keep_tenant(engine, db_factory):
     finally:
         first.close()
 
-    set_tenant_id(tenant_b)
+    _bind(tenant_b)
     second = db_factory()
     try:
         pid_b = second.execute(text("SELECT pg_backend_pid()")).scalar()
@@ -379,7 +404,7 @@ def test_pooled_connection_does_not_keep_tenant(engine, db_factory):
         else:
             second.close()
 
-    set_tenant_id(None)
+    _clear()
     third = db_factory()
     try:
         pid_c = third.execute(text("SELECT pg_backend_pid()")).scalar()
@@ -416,11 +441,11 @@ def test_background_job_uses_job_tenant(engine, db_factory, monkeypatch):
         raise RuntimeError("stop after tenant check")
 
     monkeypatch.setattr("app.services.job_queue._execute", _record)
-    set_tenant_id(tenant_a)
+    _bind(tenant_a)
     db = db_factory()
     try:
         job = enqueue_job(db, job_type="prediction_run", commit=True)
-        set_tenant_id(tenant_b)
+        _bind(tenant_b)
         processed = None
         for _ in range(30):
             processed = process_one(db)

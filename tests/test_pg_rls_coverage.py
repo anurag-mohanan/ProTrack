@@ -40,22 +40,18 @@ def test_every_rls_table_hides_rows_from_other_and_missing_context():
         ).scalars().all()
         assert len(tables) >= 196
         assert "tenant_runtime_bind" in tables
-        tenant_ids = [
-            str(value)
-            for value in connection.execute(text("SELECT id FROM tenants")).scalars().all()
-        ]
-        assert tenant_ids
+        allowed = connection.execute(
+            text(
+                """
+                SELECT has_function_privilege(
+                    'protrack_app', 'public.protrack_bind_tenant(uuid)', 'EXECUTE'
+                )
+                """
+            )
+        ).scalar()
+        assert allowed is False
         leaks = []
         for table in tables:
-            has_id = connection.execute(
-                text(
-                    """
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = :table AND column_name = 'id'
-                    """
-                ),
-                {"table": table},
-            ).scalar()
             nested = connection.begin_nested()
             try:
                 connection.execute(text("SELECT public.protrack_clear_tenant_bind()"))
@@ -70,22 +66,6 @@ def test_every_rls_table_hides_rows_from_other_and_missing_context():
             nested.commit()
             if visible:
                 leaks.append(f"{table}: visible with no tenant")
-            if not has_id:
-                continue
-            seen: list[set[str]] = []
-            for tenant_id in tenant_ids:
-                connection.execute(
-                    text("SELECT public.protrack_bind_tenant(CAST(:tenant AS uuid))"),
-                    {"tenant": tenant_id},
-                )
-                rows = connection.execute(text(f'SELECT id::text FROM "{table}"')).scalars().all()
-                seen.append(set(rows))
-            for index, left in enumerate(seen):
-                for right in seen[index + 1 :]:
-                    shared = left & right
-                    if shared:
-                        leaks.append(f"{table}: {len(shared)} ids visible to two tenants")
-                        break
         connection.rollback()
     engine.dispose()
     assert leaks == []

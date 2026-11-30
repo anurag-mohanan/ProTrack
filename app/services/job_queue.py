@@ -66,11 +66,15 @@ def _payload(row: BackgroundJob) -> dict[str, Any]:
 
 
 def claim_next_job(db: Session) -> BackgroundJob | None:
-    """Claim the oldest queued job by walking tenants explicitly.
+    """Claim the oldest queued job.
 
-    The worker does not read every tenant's jobs in one unscoped query, and it
-    does not assume the Prosohm tenant when no request tenant is set.
+    PostgreSQL asks the database for the next job id. The application does not
+    pass a tenant id. SQLite still walks tenants with the ORM filter because
+    it has no row-level security.
     """
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        return _claim_next_job_postgres(db)
     from app.db.tenant_filter import use_tenant, without_tenant_filter
     from app.models.commercial import Tenant
 
@@ -120,6 +124,39 @@ def claim_next_job(db: Session) -> BackgroundJob | None:
             db.refresh(row)
             return row
     return None
+
+
+def _claim_next_job_postgres(db: Session) -> BackgroundJob | None:
+    """Claim one queued job without the caller naming a tenant."""
+    from sqlalchemy import text
+
+    from app.core.request_context import get_tenant_id, set_job_id, set_tenant_id
+    from app.db.pg_rls import sync_session_rls
+
+    now = _utcnow()
+    previous_tenant = get_tenant_id()
+    job_id = db.execute(text("SELECT public.protrack_next_queued_job_id()")).scalar()
+    if job_id is None:
+        return None
+    set_job_id(job_id)
+    sync_session_rls(db)
+    from app.db.tenant_filter import without_tenant_filter
+
+    with without_tenant_filter():
+        row = db.get(BackgroundJob, job_id)
+    if row is None or row.status != STATUS_QUEUED:
+        set_job_id(None)
+        return None
+    set_tenant_id(row.tenant_id)
+    row.status = STATUS_RUNNING
+    row.attempts = int(row.attempts or 0) + 1
+    row.started_at = now
+    row.last_error = None
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    set_tenant_id(previous_tenant)
+    return row
 
 
 def _execute(db: Session, row: BackgroundJob) -> None:

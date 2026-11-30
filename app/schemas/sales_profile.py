@@ -134,7 +134,10 @@ class SalesActivityRead(BaseModel):
     summary: str
     follow_up_on: date | None = None
     outcome: str | None = None
+    priority: str = "normal"
     completed_at: datetime | None = None
+    completed_by_id: UUID | None = None
+    contact_id: UUID | None = None
     created_at: datetime | None = None
 
 
@@ -145,6 +148,8 @@ class SalesActivityCreate(BaseModel):
     summary: str = Field(default="", max_length=8000)
     follow_up_on: date | None = None
     outcome: str | None = Field(default=None, max_length=200)
+    priority: str | None = Field(default=None, max_length=20)
+    contact_id: UUID | None = None
 
 
 class SalesActivityUpdate(BaseModel):
@@ -154,6 +159,7 @@ class SalesActivityUpdate(BaseModel):
     summary: str | None = Field(default=None, max_length=8000)
     follow_up_on: date | None = None
     outcome: str | None = Field(default=None, max_length=200)
+    priority: str | None = Field(default=None, max_length=20)
     completed: bool | None = None
 
 

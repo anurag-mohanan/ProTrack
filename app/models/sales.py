@@ -154,7 +154,11 @@ class SalesAccountActivity(Base, TimestampMixin, TenantMixin):
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     follow_up_on: Mapped[Optional[date]] = mapped_column(Date)
     outcome: Mapped[Optional[str]] = mapped_column(String(200))
+    priority: Mapped[str] = mapped_column(String(20), nullable=False, default="normal", server_default="normal")
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    completed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
     contact_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("sales_contacts.id"), nullable=True, index=True
     )
@@ -178,6 +182,7 @@ class SalesSavedView(Base, TimestampMixin, TenantMixin):
     filters_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     sort: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     visibility: Mapped[str] = mapped_column(String(20), nullable=False, default="personal")
+    surface: Mapped[str] = mapped_column(String(20), nullable=False, default="accounts", server_default="accounts")
     owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
 
 

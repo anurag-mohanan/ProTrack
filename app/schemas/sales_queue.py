@@ -14,6 +14,7 @@ class SalesViewWrite(BaseModel):
     filters: dict[str, str] = Field(default_factory=dict)
     sort: str = ""
     shared: bool = False
+    surface: str = "accounts"
 
 
 class SalesViewUpdate(BaseModel):

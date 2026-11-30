@@ -269,7 +269,7 @@ export const salesProfileApi = {
     const { data } = await apiClient.get<SalesViewList>('/sales/views');
     return data;
   },
-  createView: async (body: { name: string; description?: string; filters: Record<string, string>; sort: string; shared: boolean }) => {
+  createView: async (body: { name: string; description?: string; filters: Record<string, string>; sort: string; shared: boolean; surface?: string }) => {
     const { data } = await apiClient.post<SalesSavedView>('/sales/views', body);
     return data;
   },

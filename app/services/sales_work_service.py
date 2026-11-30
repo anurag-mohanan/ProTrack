@@ -93,6 +93,7 @@ def add_activity(db: Session, customer_id: uuid.UUID, data: dict, user: User) ->
         summary=(data.get("summary") or "").strip(),
         follow_up_on=data.get("follow_up_on"),
         outcome=(data.get("outcome") or "").strip() or None,
+        priority=_priority(data.get("priority")),
         contact_id=_contact_for_activity(db, customer_id, data.get("contact_id")),
         created_by_id=user.id,
     )
@@ -118,6 +119,12 @@ def update_activity(db: Session, activity_id: uuid.UUID, changes: dict, user: Us
     row = db.get(SalesAccountActivity, activity_id)
     if row is None:
         raise ProTrackValidationError("Activity not found", status_code=404)
+    before = {
+        "follow_up_on": row.follow_up_on.isoformat() if row.follow_up_on else None,
+        "priority": row.priority,
+        "owner_user_id": str(row.owner_user_id) if row.owner_user_id else None,
+        "completed": row.completed_at is not None,
+    }
     if "activity_type" in changes and changes["activity_type"] is not None:
         row.activity_type = _activity_type(changes["activity_type"])
     if "activity_on" in changes and changes["activity_on"] is not None:
@@ -131,10 +138,14 @@ def update_activity(db: Session, activity_id: uuid.UUID, changes: dict, user: Us
         row.follow_up_on = changes["follow_up_on"]
     if "outcome" in changes:
         row.outcome = (changes["outcome"] or "").strip() or None
+    if "priority" in changes and changes["priority"] is not None:
+        row.priority = _priority(changes["priority"])
     if changes.get("completed") is True:
         row.completed_at = datetime.now(timezone.utc)
+        row.completed_by_id = user.id
     elif changes.get("completed") is False:
         row.completed_at = None
+        row.completed_by_id = None
     db.add(row)
     db.flush()
     log_activity(
@@ -143,8 +154,8 @@ def update_activity(db: Session, activity_id: uuid.UUID, changes: dict, user: Us
         entity_type=EntityType.customer,
         entity_id=row.customer_id,
         action=ActivityAction.customer_updated,
-        old_value=None,
-        new_value={"event": "sales_activity_updated", "customer_id": str(row.customer_id), "activity_id": str(row.id), "completed": row.completed_at is not None},
+        old_value=before,
+        new_value={"event": "sales_activity_updated", "customer_id": str(row.customer_id), "activity_id": str(row.id), "completed": row.completed_at is not None, "priority": row.priority, "follow_up_on": row.follow_up_on.isoformat() if row.follow_up_on else None, "owner_user_id": str(row.owner_user_id) if row.owner_user_id else None},
         module="sales",
         commit=False,
     )
@@ -347,6 +358,13 @@ def _contact_for_activity(db: Session, customer_id: uuid.UUID, contact_id):
     return contact.id
 
 
+def _priority(value) -> str:
+    code = str(value or "normal").strip().lower()
+    if code not in {"urgent", "high", "normal", "low"}:
+        raise ProTrackValidationError("Choose a follow-up priority")
+    return code
+
+
 def _activity_type(value: str | None) -> str:
     code = (value or "").strip()
     if code not in ACTIVITY_TYPES:
@@ -390,7 +408,9 @@ def _activity_payload(db: Session, row: SalesAccountActivity) -> dict:
         "summary": row.summary,
         "follow_up_on": row.follow_up_on,
         "outcome": row.outcome,
+        "priority": getattr(row, "priority", None) or "normal",
         "completed_at": row.completed_at,
+        "completed_by_id": getattr(row, "completed_by_id", None),
         "created_at": row.created_at,
         "contact_id": row.contact_id,
     }

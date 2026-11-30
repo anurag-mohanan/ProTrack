@@ -21,7 +21,7 @@ export function SalesAccountContacts({ customerId, canCreate }: { customerId: st
 
   return (
     <ContentCard>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+      <Stack direction="row" sx={{ mb: 1, justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h6">Contacts ({contacts.data?.length ?? 0})</Typography>
         <Button component={RouterLink} to={`/admin/sales-contacts?customer_id=${customerId}`} size="small">Open contact list</Button>
       </Stack>
@@ -58,7 +58,7 @@ export function SalesAccountContacts({ customerId, canCreate }: { customerId: st
         </TableBody>
       </Table>
       {canCreate ? (
-        <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+        <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
           <TextField size="small" label="Name" value={firstName} onChange={(event) => setFirstName(event.target.value)} />
           <TextField size="small" label="Job title" value={jobTitle} onChange={(event) => setJobTitle(event.target.value)} />
           <Button onClick={() => create.mutate()} disabled={!firstName.trim()}>Add</Button>

@@ -196,19 +196,19 @@ export default function SalesContactsPage() {
   return (
     <PageContainer>
       <PageHeader title="Sales contacts" subtitle="People at target accounts. Recording a contact does not contact them or change the account." />
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 2 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
         {cards.map(([label, count, key, value]) => (
           <Chip key={label} label={`${label}: ${count ?? 0}`} onClick={() => key ? setFilter(key, value) : setFilter('relationship')} />
         ))}
         <Chip label={`Added recently: ${dashboard.data?.added_recently ?? 0}`} />
       </Stack>
-      <Stack direction="row" spacing={3} sx={{ mb: 2 }} flexWrap="wrap">
+      <Stack direction="row" spacing={3} sx={{ mb: 2, flexWrap: 'wrap' }}>
         <Typography variant="body2">Relationship: {(dashboard.data?.relationships ?? []).map((row) => `${row.name} ${row.count}`).join(' · ') || 'None recorded'}</Typography>
         <Typography variant="body2">Roles: {(dashboard.data?.roles ?? []).filter((row) => row.count).map((row) => `${row.name} ${row.count}`).join(' · ') || 'None recorded'}</Typography>
         <Typography variant="body2">Owners: {(dashboard.data?.owners ?? []).map((row) => `${row.name} ${row.count}`).join(' · ') || 'No assigned contacts'}</Typography>
       </Stack>
       <ContentCard>
-        <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap">
+        <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
           <TextField size="small" label="Search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
           <TextField select size="small" label="Relationship" value={params.get('relationship') ?? ''} onChange={(event) => setFilter('relationship', event.target.value)} sx={{ minWidth: 160 }}>
             <MenuItem value="">Any</MenuItem>
@@ -270,7 +270,7 @@ export default function SalesContactsPage() {
             ))}
           </TableBody>
         </Table>
-        <Stack direction="row" spacing={1} sx={{ mt: 2 }} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: 'center' }}>
           <Button disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</Button>
           <Typography>Page {list.data?.page ?? page} of {Math.max(1, Math.ceil((list.data?.total ?? 0) / 25))} · {list.data?.total ?? 0} contacts</Typography>
           <Button disabled={(list.data?.page ?? 1) * 25 >= (list.data?.total ?? 0)} onClick={() => setPage((current) => current + 1)}>Next</Button>
@@ -300,7 +300,7 @@ export default function SalesContactsPage() {
             {(accountMatches.data?.items ?? []).map((account) => (
               <Button key={account.id} onClick={() => { setAccountId(account.id); setAccountQuery(`${account.code} ${account.name}`); }}>{account.code} {account.name}</Button>
             ))}
-            <TextField select label="Roles" value={form.role_ids} SelectProps={{ multiple: true }} onChange={(event) => setForm({ ...form, role_ids: typeof event.target.value === 'string' ? event.target.value.split(',') : event.target.value })}>
+            <TextField select label="Roles" value={form.role_ids} slotProps={{ select: { multiple: true } }} onChange={(event) => setForm({ ...form, role_ids: typeof event.target.value === 'string' ? event.target.value.split(',') : event.target.value })}>
               {(lookups.data?.roles ?? []).map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
             </TextField>
             <TextField label="First name" value={form.first_name} onChange={(event) => setForm({ ...form, first_name: event.target.value })} />
@@ -355,7 +355,7 @@ export default function SalesContactsPage() {
               <Typography variant="subtitle2">Activities</Typography>
               {detail.data.activities.map((item) => <Typography key={item.id}>{item.activity_on} {item.activity_type_label}: {item.summary}</Typography>)}
               <TextField label="Summary" value={activity.summary} onChange={(event) => setActivity({ ...activity, summary: event.target.value })} />
-              <TextField type="date" label="Follow-up" value={activity.follow_up_on} onChange={(event) => setActivity({ ...activity, follow_up_on: event.target.value })} InputLabelProps={{ shrink: true }} />
+              <TextField type="date" label="Follow-up" value={activity.follow_up_on} onChange={(event) => setActivity({ ...activity, follow_up_on: event.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
               <Button onClick={() => writeActivity.mutate()} disabled={!activity.summary.trim()}>Record activity</Button>
             </>
           ) : null}

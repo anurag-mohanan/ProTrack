@@ -46,6 +46,9 @@ from app.api.v1 import (
     projects,
     sales_import,
     sales_profile,
+    sales_allocation,
+    sales_queue,
+    sales_work,
     reports,
     resource_shifts,
     roles,
@@ -170,6 +173,9 @@ api_router.include_router(admin_timesheets.router)
 api_router.include_router(non_productive_codes.router)
 api_router.include_router(settings.router)
 api_router.include_router(sales_profile.router)
+api_router.include_router(sales_work.router)
+api_router.include_router(sales_queue.router)
+api_router.include_router(sales_allocation.router)
 api_router.include_router(sales_import.router)
 api_router.include_router(emails.router)
 api_router.include_router(preferences.router)

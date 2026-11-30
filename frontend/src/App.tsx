@@ -206,6 +206,7 @@ const ContactsAdminPage = lazy(() => import('./pages/admin/ContactsPage'));
 const CustomersAdminPage = lazy(() => import('./pages/admin/CustomersPage'));
 const SalesImportPrepPage = lazy(() => import('./pages/admin/SalesImportPrepPage'));
 const SalesExceptionsPage = lazy(() => import('./pages/admin/SalesExceptionsPage'));
+const SalesPortfolioPage = lazy(() => import('./pages/admin/SalesPortfolioPage'));
 const DeletedProjectsAdminPage = lazy(() => import('./pages/admin/DeletedProjectsPage'));
 const DeletedUsersAdminPage = lazy(() => import('./pages/admin/DeletedUsersPage'));
 const RebuildTimesheetStatsAdminPage = lazy(
@@ -943,6 +944,14 @@ export default function App() {
                         element={
                           <LazyAdminPage>
                             <CustomersAdminPage />
+                          </LazyAdminPage>
+                        }
+                      />
+                      <Route
+                        path="/admin/sales-portfolio"
+                        element={
+                          <LazyAdminPage>
+                            <SalesPortfolioPage />
                           </LazyAdminPage>
                         }
                       />

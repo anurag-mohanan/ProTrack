@@ -416,6 +416,7 @@ def _classify(item, id_rows, names, normalized, domains, existing_by_code, exist
         "account_type": item["account_type"],
         "owner": item["owner"],
         "parent_account_id": item["parent_id"],
+        "parent_name": item["parent_name"],
         "classification": classification,
         "validation_status": "ERROR" if errors else "WARNING" if warnings else "VALID",
         "errors": errors,

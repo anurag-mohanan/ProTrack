@@ -11,6 +11,7 @@ import PsychologyRoundedIcon from '@mui/icons-material/PsychologyRounded';
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
+import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
 import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded';
 import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
@@ -84,6 +85,19 @@ import {
   SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
   SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
   SPECIAL_CHANGE_SALES_PRIORITY,
+  SPECIAL_CHANGE_SALES_QUALIFICATION,
+  SPECIAL_CHANGE_SALES_RESEARCH,
+  SPECIAL_EDIT_SALES_INTELLIGENCE,
+  SPECIAL_ADD_SALES_NOTE,
+  SPECIAL_CREATE_SALES_ACTIVITY,
+  SPECIAL_UPDATE_SALES_ACTIVITY,
+  SPECIAL_SAVE_SALES_VIEW,
+  SPECIAL_MANAGE_SHARED_SALES_VIEWS,
+  SPECIAL_VIEW_SALES_PORTFOLIO,
+  SPECIAL_PREVIEW_SALES_ALLOCATION,
+  SPECIAL_EXECUTE_SALES_ALLOCATION,
+  SPECIAL_SET_SALES_ALLOCATION_TARGET,
+  SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
   SPECIAL_CONFIGURE_SALES_LOOKUPS,
   type ModuleKey,
   type SpecialPermissionKey,
@@ -255,6 +269,19 @@ const DEFAULT_SPECIAL_BY_ROLE: Record<string, SpecialPermissionKey[]> = {
     SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
     SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
     SPECIAL_CHANGE_SALES_PRIORITY,
+    SPECIAL_CHANGE_SALES_QUALIFICATION,
+    SPECIAL_CHANGE_SALES_RESEARCH,
+    SPECIAL_EDIT_SALES_INTELLIGENCE,
+    SPECIAL_ADD_SALES_NOTE,
+    SPECIAL_CREATE_SALES_ACTIVITY,
+    SPECIAL_UPDATE_SALES_ACTIVITY,
+    SPECIAL_SAVE_SALES_VIEW,
+    SPECIAL_MANAGE_SHARED_SALES_VIEWS,
+    SPECIAL_VIEW_SALES_PORTFOLIO,
+    SPECIAL_PREVIEW_SALES_ALLOCATION,
+    SPECIAL_EXECUTE_SALES_ALLOCATION,
+    SPECIAL_SET_SALES_ALLOCATION_TARGET,
+    SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
   ],
   [ROLES.DIRECTOR_OF_HR]: EXECUTIVE_SPECIALS,
   [ROLES.DIRECTOR_OF_ACCOUNTS]: EXECUTIVE_SPECIALS,
@@ -606,6 +633,19 @@ export function resolveSpecialPermissions(ctx: AccessContext): SpecialPermission
     SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
     SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
     SPECIAL_CHANGE_SALES_PRIORITY,
+    SPECIAL_CHANGE_SALES_QUALIFICATION,
+    SPECIAL_CHANGE_SALES_RESEARCH,
+    SPECIAL_EDIT_SALES_INTELLIGENCE,
+    SPECIAL_ADD_SALES_NOTE,
+    SPECIAL_CREATE_SALES_ACTIVITY,
+    SPECIAL_UPDATE_SALES_ACTIVITY,
+    SPECIAL_SAVE_SALES_VIEW,
+    SPECIAL_MANAGE_SHARED_SALES_VIEWS,
+    SPECIAL_VIEW_SALES_PORTFOLIO,
+    SPECIAL_PREVIEW_SALES_ALLOCATION,
+    SPECIAL_EXECUTE_SALES_ALLOCATION,
+    SPECIAL_SET_SALES_ALLOCATION_TARGET,
+    SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
     SPECIAL_CONFIGURE_SALES_LOOKUPS,
   ] as const) {
     if (roleDefaults.includes(perm)) merged.add(perm);
@@ -998,6 +1038,54 @@ export function canChangeSalesPriority(roleNameOrContext: string | AccessContext
 
 export function canConfigureSalesLookups(roleNameOrContext: string | AccessContext): boolean {
   return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CONFIGURE_SALES_LOOKUPS);
+}
+
+export function canChangeSalesQualification(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CHANGE_SALES_QUALIFICATION);
+}
+
+export function canChangeSalesResearch(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CHANGE_SALES_RESEARCH);
+}
+
+export function canEditSalesIntelligence(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_EDIT_SALES_INTELLIGENCE);
+}
+
+export function canAddSalesNote(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_ADD_SALES_NOTE);
+}
+
+export function canCreateSalesActivity(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CREATE_SALES_ACTIVITY);
+}
+
+export function canUpdateSalesActivity(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_UPDATE_SALES_ACTIVITY);
+}
+
+export function canSaveSalesView(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_SAVE_SALES_VIEW);
+}
+
+export function canManageSharedSalesViews(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_MANAGE_SHARED_SALES_VIEWS);
+}
+
+export function canViewSalesPortfolio(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_VIEW_SALES_PORTFOLIO);
+}
+
+export function canPreviewSalesAllocation(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_PREVIEW_SALES_ALLOCATION);
+}
+
+export function canExecuteSalesAllocation(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_EXECUTE_SALES_ALLOCATION);
+}
+
+export function canSetSalesAllocationTarget(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_SET_SALES_ALLOCATION_TARGET);
 }
 
 export function getMainNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {

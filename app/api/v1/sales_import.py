@@ -33,6 +33,7 @@ from app.services.sales_exception import (
     _public_exception,
 )
 from app.services.sales_import_execute import authorize_import, execute_import, execution_view
+from app.services.sales_full_import import execute_full_import, plan_full_import
 from app.services.sales_supplemental import prepare_supplemental
 from app.services.sales_import_prep import MAPPING_VERSION, mapping_report, prepare_workbook
 
@@ -272,6 +273,46 @@ class CorrectionProposal(BaseModel):
 
 class ParentLink(BaseModel):
     parent_customer_id: UUID | None = None
+
+
+@router.post("/full-universe")
+async def import_missing_accounts(
+    workbook: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+) -> dict:
+    _require(db, actor)
+    content = await workbook.read()
+    before = int(db.scalar(select(func.count()).select_from(Customer)) or 0)
+    try:
+        result = execute_full_import(db, content, workbook.filename or "upload.xlsx", actor)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    result["customer_count_before"] = before
+    return result
+
+
+@router.post("/full-universe/preview")
+async def preview_missing_accounts(
+    workbook: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+) -> dict:
+    _require(db, actor)
+    content = await workbook.read()
+    before = int(db.scalar(select(func.count()).select_from(Customer)) or 0)
+    try:
+        plan = plan_full_import(content, workbook.filename or "upload.xlsx", db)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    after = int(db.scalar(select(func.count()).select_from(Customer)) or 0)
+    public = {key: value for key, value in plan.items() if key not in {"rows", "report"}}
+    public["customer_count"] = before
+    public["projected_customer_count"] = before + plan["expected_inserts"]
+    public["customer_count_unchanged"] = before == after
+    return public
 
 
 @router.post("/batches/{batch_id}/supplemental")

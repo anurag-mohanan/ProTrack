@@ -162,6 +162,29 @@ class SalesLookupMapping(Base, TimestampMixin, TenantMixin):
     approval_status: Mapped[str] = mapped_column(String(20), nullable=False, default="NOT REQUESTED")
 
 
+class SalesAccountSource(Base, TimestampMixin, TenantMixin):
+    """Original workbook values kept when a structured field is left unresolved."""
+
+    __tablename__ = "sales_account_sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    batch_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("sales_import_batches.id"), nullable=False, index=True)
+    customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=True)
+    account_id: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_owner: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    owner_status: Mapped[str] = mapped_column(String(20), nullable=False, default="UNASSIGNED")
+    source_relationship_status: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    relationship_status_flag: Mapped[str] = mapped_column(String(20), nullable=False, default="UNRESOLVED")
+    source_account_type: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    account_type_flag: Mapped[str] = mapped_column(String(20), nullable=False, default="UNRESOLVED")
+    source_parent_account_id: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    source_parent_name: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    parent_status: Mapped[str] = mapped_column(String(20), nullable=False, default="NOT_LINKED")
+    warnings_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    review_flags: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
 class SalesDataCorrection(Base, TimestampMixin, TenantMixin):
     """A proposed source correction. It does not change a customer or the workbook."""
 

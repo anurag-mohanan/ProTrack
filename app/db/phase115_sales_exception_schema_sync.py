@@ -15,6 +15,7 @@ def ensure_phase115_sales_exception_foundation(engine: Engine) -> None:
         SalesDataCorrection,
         SalesImportException,
         SalesImportExceptionAudit,
+        SalesAccountSource,
         SalesLookupMapping,
     )
 
@@ -25,6 +26,7 @@ def ensure_phase115_sales_exception_foundation(engine: Engine) -> None:
             SalesImportExceptionAudit.__table__,
             SalesLookupMapping.__table__,
             SalesDataCorrection.__table__,
+            SalesAccountSource.__table__,
         ],
     )
     dialect = engine.dialect.name

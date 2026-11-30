@@ -307,6 +307,15 @@ from app.db.phase114_sales_profile_schema_sync import (
 from app.db.phase115_sales_exception_schema_sync import (
     ensure_phase115_sales_exception_foundation,
 )
+from app.db.phase116_sales_qualification_schema_sync import (
+    ensure_phase116_sales_qualification_foundation,
+)
+from app.db.phase117_sales_queue_schema_sync import (
+    ensure_phase117_sales_queue_foundation,
+)
+from app.db.phase118_sales_allocation_schema_sync import (
+    ensure_phase118_sales_allocation_foundation,
+)
 from app.db.phase106_shift_aware_allocation_schema_sync import (
     ensure_phase106_shift_aware_allocation_foundation,
 )
@@ -431,6 +440,9 @@ async def lifespan(app: FastAPI):
         ("phase113_management", ensure_phase113_management_foundation),
         ("phase114_sales_profile", ensure_phase114_sales_profile_foundation),
         ("phase115_sales_exception", ensure_phase115_sales_exception_foundation),
+        ("phase116_sales_qualification", ensure_phase116_sales_qualification_foundation),
+        ("phase117_sales_queue", ensure_phase117_sales_queue_foundation),
+        ("phase118_sales_allocation", ensure_phase118_sales_allocation_foundation),
         ("project_actual_hours", ensure_project_actual_hours),
         ("project_health", ensure_project_health),
         ("timesheet_approval_comments", ensure_timesheet_approval_comments),

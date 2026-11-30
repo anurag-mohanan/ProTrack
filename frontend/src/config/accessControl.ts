@@ -120,6 +120,19 @@ export const SPECIAL_ASSIGN_SALES_OWNER = 'assign_sales_owner';
 export const SPECIAL_CHANGE_SALES_ACCOUNT_TYPE = 'change_sales_account_type';
 export const SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS = 'change_sales_relationship_status';
 export const SPECIAL_CHANGE_SALES_PRIORITY = 'change_sales_priority';
+export const SPECIAL_CHANGE_SALES_QUALIFICATION = 'change_sales_qualification';
+export const SPECIAL_CHANGE_SALES_RESEARCH = 'change_sales_research';
+export const SPECIAL_EDIT_SALES_INTELLIGENCE = 'edit_sales_intelligence';
+export const SPECIAL_ADD_SALES_NOTE = 'add_sales_note';
+export const SPECIAL_CREATE_SALES_ACTIVITY = 'create_sales_activity';
+export const SPECIAL_UPDATE_SALES_ACTIVITY = 'update_sales_activity';
+export const SPECIAL_SAVE_SALES_VIEW = 'save_sales_view';
+export const SPECIAL_MANAGE_SHARED_SALES_VIEWS = 'manage_shared_sales_views';
+export const SPECIAL_VIEW_SALES_PORTFOLIO = 'view_sales_portfolio';
+export const SPECIAL_PREVIEW_SALES_ALLOCATION = 'preview_sales_allocation';
+export const SPECIAL_EXECUTE_SALES_ALLOCATION = 'execute_sales_allocation';
+export const SPECIAL_SET_SALES_ALLOCATION_TARGET = 'set_sales_allocation_target';
+export const SPECIAL_VIEW_SALES_ALLOCATION_HISTORY = 'view_sales_allocation_history';
 export const SPECIAL_CONFIGURE_SALES_LOOKUPS = 'configure_sales_lookups';
 
 export type SpecialPermissionKey =
@@ -170,6 +183,19 @@ export type SpecialPermissionKey =
   | typeof SPECIAL_CHANGE_SALES_ACCOUNT_TYPE
   | typeof SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS
   | typeof SPECIAL_CHANGE_SALES_PRIORITY
+  | typeof SPECIAL_CHANGE_SALES_QUALIFICATION
+  | typeof SPECIAL_CHANGE_SALES_RESEARCH
+  | typeof SPECIAL_EDIT_SALES_INTELLIGENCE
+  | typeof SPECIAL_ADD_SALES_NOTE
+  | typeof SPECIAL_CREATE_SALES_ACTIVITY
+  | typeof SPECIAL_UPDATE_SALES_ACTIVITY
+  | typeof SPECIAL_SAVE_SALES_VIEW
+  | typeof SPECIAL_MANAGE_SHARED_SALES_VIEWS
+  | typeof SPECIAL_VIEW_SALES_PORTFOLIO
+  | typeof SPECIAL_PREVIEW_SALES_ALLOCATION
+  | typeof SPECIAL_EXECUTE_SALES_ALLOCATION
+  | typeof SPECIAL_SET_SALES_ALLOCATION_TARGET
+  | typeof SPECIAL_VIEW_SALES_ALLOCATION_HISTORY
   | typeof SPECIAL_CONFIGURE_SALES_LOOKUPS;
 
 export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
@@ -220,6 +246,19 @@ export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
   SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
   SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
   SPECIAL_CHANGE_SALES_PRIORITY,
+  SPECIAL_CHANGE_SALES_QUALIFICATION,
+  SPECIAL_CHANGE_SALES_RESEARCH,
+  SPECIAL_EDIT_SALES_INTELLIGENCE,
+  SPECIAL_ADD_SALES_NOTE,
+  SPECIAL_CREATE_SALES_ACTIVITY,
+  SPECIAL_UPDATE_SALES_ACTIVITY,
+  SPECIAL_SAVE_SALES_VIEW,
+  SPECIAL_MANAGE_SHARED_SALES_VIEWS,
+  SPECIAL_VIEW_SALES_PORTFOLIO,
+  SPECIAL_PREVIEW_SALES_ALLOCATION,
+  SPECIAL_EXECUTE_SALES_ALLOCATION,
+  SPECIAL_SET_SALES_ALLOCATION_TARGET,
+  SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
   SPECIAL_CONFIGURE_SALES_LOOKUPS,
 ];
 
@@ -270,7 +309,20 @@ export const SPECIAL_PERMISSION_LABELS: Record<SpecialPermissionKey, string> = {
   [SPECIAL_ASSIGN_SALES_OWNER]: 'Assign Sales Owner',
   [SPECIAL_CHANGE_SALES_ACCOUNT_TYPE]: 'Change Account Type',
   [SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS]: 'Change Relationship Status',
-  [SPECIAL_CHANGE_SALES_PRIORITY]: 'Change Account Priority',
+  [SPECIAL_CHANGE_SALES_PRIORITY]: 'Change Account Potential',
+  [SPECIAL_CHANGE_SALES_QUALIFICATION]: 'Change Sales Qualification',
+  [SPECIAL_CHANGE_SALES_RESEARCH]: 'Change Research Status',
+  [SPECIAL_EDIT_SALES_INTELLIGENCE]: 'Edit Account Intelligence',
+  [SPECIAL_ADD_SALES_NOTE]: 'Add Sales Notes',
+  [SPECIAL_CREATE_SALES_ACTIVITY]: 'Record Sales Activities',
+  [SPECIAL_UPDATE_SALES_ACTIVITY]: 'Update Sales Activities',
+  [SPECIAL_SAVE_SALES_VIEW]: 'Save Sales Views',
+  [SPECIAL_MANAGE_SHARED_SALES_VIEWS]: 'Manage Shared Sales Views',
+  [SPECIAL_VIEW_SALES_PORTFOLIO]: 'View Sales Portfolios',
+  [SPECIAL_PREVIEW_SALES_ALLOCATION]: 'Preview Sales Allocations',
+  [SPECIAL_EXECUTE_SALES_ALLOCATION]: 'Allocate Sales Accounts',
+  [SPECIAL_SET_SALES_ALLOCATION_TARGET]: 'Set Sales Allocation Targets',
+  [SPECIAL_VIEW_SALES_ALLOCATION_HISTORY]: 'View Sales Allocation History',
   [SPECIAL_CONFIGURE_SALES_LOOKUPS]: 'Configure Sales Classifications',
 };
 

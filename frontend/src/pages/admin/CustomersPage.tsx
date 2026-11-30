@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import {
   Box,
   Chip,
@@ -14,9 +15,8 @@ import AddIcon from '@mui/icons-material/Add';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import NotesOutlinedIcon from '@mui/icons-material/NotesOutlined';
 import BarChartOutlinedIcon from '@mui/icons-material/BarChartOutlined';
-import type { GridColDef } from '@mui/x-data-grid';
+import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link as RouterLink } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { PageContainer } from '../../components/common/PageContainer';
 import { ServerPaginatedDataGrid } from '../../components/common/ServerPaginatedDataGrid';
@@ -25,8 +25,10 @@ import { AdminDeleteButton } from '../../components/admin/AdminDeleteButton';
 import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../api/client';
 import { contactsApi, customersApi } from '../../api/resources';
-import { salesProfileApi, type SalesLookups, type SalesProfileSummary } from '../../api/salesProfile';
+import { salesProfileApi, type SalesLookups, type SalesProfileSummary, type SalesWorkSummary } from '../../api/salesProfile';
 import { CustomerSalesSection } from '../../components/customers/CustomerSalesSection';
+import { SalesAccountWork } from '../../components/customers/SalesAccountWork';
+import { SalesQueueTools } from '../../components/customers/SalesQueueTools';
 import { AccountSourcePanel } from '../../components/customers/AccountSourcePanel';
 import { fetchTeams, fetchWorkingModels } from '../../api/lookups';
 import { fetchProjectTemplates, fetchProjectTypes } from '../../api/projectTemplates';
@@ -56,7 +58,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useOpenCreateFromQuery } from '../../hooks/useOpenCreateFromQuery';
 import { formatCellValue, formatDateTime } from '../../utils/format';
 import { optionalString, optionalUuid, validateRequiredFields } from '../../utils/formValues';
-import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canConfigureSalesLookups } from '../../utils/permissions';
+import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canChangeSalesQualification, canChangeSalesResearch, canEditSalesIntelligence, canAddSalesNote, canCreateSalesActivity, canUpdateSalesActivity, canConfigureSalesLookups, canSaveSalesView, canManageSharedSalesViews, canViewSalesPortfolio } from '../../utils/permissions';
 import { useAuth } from '../../context/AuthContext';
 import { DATA_GRID_ACTIONS_COLUMN_WIDTH } from '../../theme/componentStyles';
 
@@ -114,11 +116,31 @@ const emptyForm: CustomerFormState = {
 
 const CUSTOMER_SECTION_STORAGE_KEY = 'protrack:sections:customer-form';
 
+function lookupId(options: Array<{ id: string; code?: string }> | undefined, value?: string) {
+  if (!value) return '';
+  return options?.find((row) => row.id === value || row.code === value)?.id ?? value;
+}
+
+const SORT_FIELDS: Record<string, string> = {
+  name: 'name',
+  code: 'code',
+  created_at: 'created_at',
+  is_active: 'is_active',
+  sales_qualification: 'qualification',
+  sales_potential: 'potential',
+  sales_owner: 'owner',
+  sales_research: 'research',
+  sales_account_type: 'account_type',
+  next_follow_up: 'follow_up',
+  last_activity: 'last_activity',
+};
+
 export default function CustomersPage() {
   const { user } = useAuth();
   const access = accessContextFromUser(user);
   const isAdmin = canDeleteRecords(user?.role_name ?? '');
   const showSales = canViewSalesProfile(access);
+  const [searchParams] = useSearchParams();
   const { showSuccess, showError } = useToast();
   const queryClient = useQueryClient();
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -135,6 +157,16 @@ export default function CustomersPage() {
   const [salesStatus, setSalesStatus] = useState('');
   const [salesOwner, setSalesOwner] = useState('');
   const [salesPriority, setSalesPriority] = useState('');
+  const [salesQualification, setSalesQualification] = useState('');
+  const [salesResearch, setSalesResearch] = useState('');
+  const [followUp, setFollowUp] = useState('');
+  const [salesSort, setSalesSort] = useState('');
+  const [sortModel, setSortModel] = useState<GridSortModel>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [allMatching, setAllMatching] = useState(false);
+  const [pageIds, setPageIds] = useState<string[]>([]);
+  const [matchingTotal, setMatchingTotal] = useState(0);
+  const [workSummary, setWorkSummary] = useState<SalesWorkSummary | null>(null);
   const [salesLookups, setSalesLookups] = useState<SalesLookups | null>(null);
   const [salesOwners, setSalesOwners] = useState<Array<{ id: string; name: string }>>([]);
   const [salesSummaries, setSalesSummaries] = useState<Record<string, SalesProfileSummary>>({});
@@ -166,9 +198,11 @@ export default function CustomersPage() {
   }, [contacts]);
 
   const handleCustomerPage = useCallback(
-    ({ items }: { items: Customer[] }) => {
-      if (!showSales) return;
+    ({ items, total }: { items: Customer[]; total: number }) => {
       const ids = items.map((item) => item.id);
+      setPageIds(ids);
+      setMatchingTotal(total);
+      if (!showSales) return;
       if (ids.length === 0) {
         setSalesSummaries({});
         return;
@@ -193,10 +227,44 @@ export default function CustomersPage() {
     if (dataQuality) params.data_quality = dataQuality;
     if (showSales && salesType) params.sales_account_type_id = salesType;
     if (showSales && salesStatus) params.sales_relationship_status_id = salesStatus;
-    if (showSales && salesOwner) params.sales_owner_user_id = salesOwner;
-    if (showSales && salesPriority) params.sales_priority_id = salesPriority;
+    if (showSales && ['unassigned', 'assigned', 'inactive_owner'].includes(salesOwner)) params.sales_owner_scope = salesOwner;
+    else if (showSales && salesOwner) params.sales_owner_user_id = salesOwner;
+    if (showSales && ['not_assessed', 'high', 'medium', 'low', 'normal', 'strategic'].includes(salesPriority)) params.sales_potential = salesPriority;
+    else if (showSales && salesPriority) params.sales_priority_id = salesPriority;
+    if (showSales && salesQualification) params.sales_qualification = salesQualification;
+    if (showSales && salesResearch) params.sales_research = salesResearch;
+    if (showSales && followUp) params.follow_up = followUp;
+    const headerSort = sortModel[0];
+    const sortKey = headerSort ? SORT_FIELDS[headerSort.field] : '';
+    if (sortKey) params.sort = `${headerSort?.sort === 'desc' ? '-' : ''}${sortKey}`;
+    else if (showSales && salesSort) params.sales_sort = salesSort;
     return params;
-  }, [country, dataQuality, debouncedSearch, salesOwner, salesPriority, salesStatus, salesType, showSales]);
+  }, [country, dataQuality, debouncedSearch, followUp, salesOwner, salesPriority, salesQualification, salesResearch, salesSort, salesStatus, salesType, showSales, sortModel]);
+
+  const selectionKey = useMemo(() => {
+    const { sort: _sort, sales_sort: _salesSort, ...filters } = listFilters;
+    return JSON.stringify(filters);
+  }, [listFilters]);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setAllMatching(false);
+  }, [selectionKey]);
+
+  const applyQueueFilters = (filters: Record<string, string>, nextSort = '') => {
+    setSearch(filters.search ?? '');
+    setCountry(filters.country ?? '');
+    setDataQuality(filters.data_quality ?? '');
+    setSalesType(filters.sales_account_type_id ?? '');
+    setSalesStatus(filters.sales_relationship_status_id ?? '');
+    setSalesOwner(filters.sales_owner_scope === 'unassigned' ? 'unassigned' : filters.sales_owner_user_id === 'me' ? user?.id ?? '' : filters.sales_owner_user_id ?? '');
+    setSalesPriority(lookupId(salesLookups?.priorities, filters.sales_potential ?? filters.sales_priority_id));
+    setSalesQualification(filters.sales_qualification === 'unreviewed' ? 'unreviewed' : lookupId(salesLookups?.qualification_statuses, filters.sales_qualification));
+    setSalesResearch(filters.sales_research === 'not_started' ? 'not_started' : lookupId(salesLookups?.research_statuses, filters.sales_research));
+    setFollowUp(filters.follow_up ?? '');
+    setSalesSort(nextSort);
+    setSortModel([]);
+  };
 
   const refreshCustomers = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -236,8 +304,29 @@ export default function CustomersPage() {
 
   useEffect(() => {
     if (!showSales) return;
+    const owner = searchParams.get('sales_owner_user_id');
+    const scope = searchParams.get('sales_owner_scope');
+    if (owner) setSalesOwner(owner);
+    else if (scope) setSalesOwner(scope);
+    const qualification = searchParams.get('sales_qualification');
+    const research = searchParams.get('sales_research');
+    const potential = searchParams.get('sales_potential');
+    const countryParam = searchParams.get('country');
+    const accountType = searchParams.get('sales_account_type_id');
+    const follow = searchParams.get('follow_up');
+    if (qualification) setSalesQualification(qualification === 'unreviewed' ? 'unreviewed' : lookupId(salesLookups?.qualification_statuses, qualification));
+    if (research) setSalesResearch(research === 'not_started' ? 'not_started' : lookupId(salesLookups?.research_statuses, research));
+    if (potential) setSalesPriority(potential === 'not_assessed' ? 'not_assessed' : lookupId(salesLookups?.priorities, potential));
+    if (countryParam) setCountry(countryParam);
+    if (accountType) setSalesType(accountType);
+    if (follow) setFollowUp(follow);
+  }, [salesLookups, searchParams, showSales]);
+
+  useEffect(() => {
+    if (!showSales) return;
     void salesProfileApi.lookups().then(setSalesLookups).catch(() => setSalesLookups(null));
     void salesProfileApi.owners().then(setSalesOwners).catch(() => setSalesOwners([]));
+    void salesProfileApi.workSummary().then(setWorkSummary).catch(() => setWorkSummary(null));
   }, [showSales]);
 
   const openCreate = () => {
@@ -371,7 +460,15 @@ export default function CustomersPage() {
 
   const columns: GridColDef<Customer>[] = [
     { field: 'name', headerName: 'Name', flex: 1.5, minWidth: 160 },
-    { field: 'code', headerName: 'Code', flex: 1, minWidth: 100 },
+    { field: 'code', headerName: 'Account ID', flex: 1, minWidth: 120 },
+    {
+      field: 'location',
+      headerName: 'Location',
+      width: 160,
+      sortable: false,
+      valueGetter: (_value, row: Customer) =>
+        [row.city, row.state, row.country].filter(Boolean).join(', ') || '—',
+    },
     {
       field: 'notes',
       headerName: 'Notes',
@@ -419,34 +516,47 @@ export default function CustomersPage() {
     ...(showSales
       ? [
           {
-            field: 'sales_account_type',
-            headerName: 'Account type',
+            field: 'sales_qualification',
+            headerName: 'Qualification',
             width: 150,
-            sortable: false,
-            valueGetter: (_value, row: Customer) =>
-              salesSummaries[row.id]?.account_type_name || '—',
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.qualification_name || 'Not Reviewed',
           },
           {
-            field: 'sales_relationship',
-            headerName: 'Relationship',
-            width: 160,
-            sortable: false,
-            valueGetter: (_value, row: Customer) =>
-              salesSummaries[row.id]?.relationship_status_name || '—',
+            field: 'sales_potential',
+            headerName: 'Potential',
+            width: 130,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.potential_name || 'Not Assessed',
           },
           {
             field: 'sales_owner',
             headerName: 'Sales owner',
             width: 150,
-            sortable: false,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.owner_name || '—',
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.owner_name || 'Unassigned',
           },
           {
-            field: 'sales_priority',
-            headerName: 'Priority',
-            width: 120,
-            sortable: false,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.priority_name || '—',
+            field: 'sales_research',
+            headerName: 'Research',
+            width: 150,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.research_name || 'Not Started',
+          },
+          {
+            field: 'sales_account_type',
+            headerName: 'Account type',
+            width: 150,
+            valueGetter: (_value, row: Customer) =>
+              salesSummaries[row.id]?.account_type_name || '—',
+          },
+          {
+            field: 'next_follow_up',
+            headerName: 'Next follow-up',
+            width: 140,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.next_follow_up_on || '—',
+          },
+          {
+            field: 'last_activity',
+            headerName: 'Last activity',
+            width: 140,
+            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.last_activity_on || '—',
           },
         ]
       : []),
@@ -507,13 +617,80 @@ export default function CustomersPage() {
           <Link component={RouterLink} to="/admin/sales-exceptions">
             Review held accounts
           </Link>
+          {canViewSalesPortfolio(access) ? (
+            <>
+              {' · '}
+              <Link component={RouterLink} to="/admin/sales-portfolio">
+                Open portfolio allocation
+              </Link>
+            </>
+          ) : null}
           . A dry run writes nothing. Exception review does not import the held accounts.
         </Typography>
+      ) : null}
+      {showSales && workSummary ? (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          {workSummary.cards.map((card) => (
+            <Chip
+              key={card.key}
+              label={`${card.label}: ${card.count}`}
+              clickable
+              color={card.key === 'not_reviewed' || card.key === 'overdue' ? 'warning' : 'default'}
+              onClick={() => {
+                setSalesQualification(card.filter.sales_qualification === 'unreviewed' ? 'unreviewed' : lookupId(salesLookups?.qualification_statuses, card.filter.sales_qualification));
+                setSalesResearch(card.filter.sales_research === 'not_started' ? 'not_started' : lookupId(salesLookups?.research_statuses, card.filter.sales_research));
+                setSalesPriority(card.filter.sales_potential === 'not_assessed' ? 'not_assessed' : lookupId(salesLookups?.priorities, card.filter.sales_potential));
+                setSalesOwner(card.filter.sales_owner_scope ?? '');
+                setFollowUp(card.filter.follow_up ?? '');
+                setSalesType('');
+                setSalesStatus('');
+              }}
+            />
+          ))}
+          {workSummary.owners.map((owner) => (
+            <Chip
+              key={owner.user_id ?? owner.name}
+              label={`${owner.name}: ${owner.count} assigned, ${owner.not_reviewed ?? 0} not reviewed, ${owner.researching ?? 0} researching, ${owner.qualified ?? 0} qualified, ${owner.high_potential ?? 0} high potential, ${owner.follow_ups_due ?? 0} follow-ups due`}
+              clickable
+              onClick={() => {
+                if (owner.user_id) setSalesOwner(owner.user_id);
+              }}
+            />
+          ))}
+        </Stack>
+      ) : null}
+      {showSales ? (
+        <SalesQueueTools
+          filters={Object.fromEntries(Object.entries(listFilters).filter(([key]) => key !== 'sort' && key !== 'sales_sort'))}
+          sort={String(listFilters.sort ?? listFilters.sales_sort ?? '')}
+          selectedIds={[...selectedIds]}
+          selectedCount={allMatching ? matchingTotal : selectedIds.size}
+          matchingTotal={matchingTotal}
+          allMatching={allMatching}
+          lookups={salesLookups}
+          owners={salesOwners}
+          canSave={canSaveSalesView(access)}
+          canShare={canManageSharedSalesViews(access)}
+          canAssign={canAssignSalesOwner(access)}
+          canQualification={canChangeSalesQualification(access)}
+          canResearch={canChangeSalesResearch(access)}
+          canPotential={canChangeSalesPriority(access)}
+          onApplyView={applyQueueFilters}
+          onReset={() => applyQueueFilters({}, '')}
+          onSelectMatching={() => setAllMatching(true)}
+          onClearSelection={() => { setSelectedIds(new Set()); setAllMatching(false); }}
+          onCompleted={() => {
+            refreshCustomers();
+            void salesProfileApi.workSummary().then(setWorkSummary).catch(() => setWorkSummary(null));
+          }}
+          onError={showError}
+          onSuccess={showSuccess}
+        />
       ) : null}
 
       <SearchToolbar sticky>
         <FormField
-          label="Search by name, account ID, or website"
+          label="Search by name, account ID, website, or location"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           sx={{ minWidth: 280, flex: 1, maxWidth: 480 }}
@@ -554,14 +731,52 @@ export default function CustomersPage() {
               label="Sales owner"
               value={salesOwner}
               onChange={(event) => setSalesOwner(String(event.target.value))}
-              options={[{ value: '', label: 'All owners' }, ...salesOwners.map((row) => ({ value: row.id, label: row.name }))]}
+              options={[{ value: '', label: 'All owners' }, { value: 'unassigned', label: 'Unassigned' }, { value: 'assigned', label: 'Assigned' }, { value: 'inactive_owner', label: 'Inactive owner' }, ...salesOwners.map((row) => ({ value: row.id, label: row.name }))]}
               sx={{ minWidth: 180 }}
             />
             <FormSelect
-              label="Priority"
+              label="Potential"
               value={salesPriority}
               onChange={(event) => setSalesPriority(String(event.target.value))}
-              options={[{ value: '', label: 'All priorities' }, ...salesLookups.priorities.map((row) => ({ value: row.id, label: row.name }))]}
+              options={[{ value: '', label: 'All potential' }, { value: 'not_assessed', label: 'Not Assessed' }, ...salesLookups.priorities.map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 160 }}
+            />
+            <FormSelect
+              label="Qualification"
+              value={salesQualification}
+              onChange={(event) => setSalesQualification(String(event.target.value))}
+              options={[{ value: '', label: 'All qualification' }, { value: 'unreviewed', label: 'Not Reviewed' }, ...(salesLookups.qualification_statuses ?? []).map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 180 }}
+            />
+            <FormSelect
+              label="Research"
+              value={salesResearch}
+              onChange={(event) => setSalesResearch(String(event.target.value))}
+              options={[{ value: '', label: 'All research' }, { value: 'not_started', label: 'Not Started' }, ...(salesLookups.research_statuses ?? []).map((row) => ({ value: row.id, label: row.name }))]}
+              sx={{ minWidth: 180 }}
+            />
+            <FormSelect
+              label="Follow-up"
+              value={followUp}
+              onChange={(event) => setFollowUp(String(event.target.value))}
+              options={[
+                { value: '', label: 'All follow-ups' },
+                { value: 'overdue', label: 'Overdue' },
+                { value: 'today', label: 'Due today' },
+                { value: 'upcoming', label: 'Upcoming' },
+              ]}
+              sx={{ minWidth: 160 }}
+            />
+            <FormSelect
+              label="Sort"
+              value={salesSort}
+              onChange={(event) => setSalesSort(String(event.target.value))}
+              options={[
+                { value: '', label: 'Default order' },
+                { value: 'qualification', label: 'Qualification' },
+                { value: 'potential', label: 'Potential' },
+                { value: 'owner', label: 'Owner' },
+              ]}
               sx={{ minWidth: 160 }}
             />
           </>
@@ -578,6 +793,28 @@ export default function CustomersPage() {
           pinLeftFields={['name']}
           autoHeight
           onPageDataChange={handleCustomerPage}
+          checkboxSelection={showSales}
+          disableRowSelectionOnClick
+          keepNonExistentRowsSelected
+          sortingMode="server"
+          sortModel={sortModel}
+          onSortModelChange={(model) => {
+            setSortModel(model);
+            setSalesSort('');
+          }}
+          rowSelectionModel={{ type: 'include', ids: new Set(allMatching ? pageIds : pageIds.filter((id) => selectedIds.has(id))) } satisfies GridRowSelectionModel}
+          onRowSelectionModelChange={(model) => {
+            const included = model.type === 'exclude'
+              ? pageIds.filter((id) => !model.ids.has(id))
+              : pageIds.filter((id) => model.ids.has(String(id)));
+            setAllMatching(false);
+            setSelectedIds((current) => {
+              const next = new Set(current);
+              pageIds.forEach((id) => next.delete(id));
+              included.forEach((id) => next.add(id));
+              return next;
+            });
+          }}
           onRowOpen={(rowId) => {
             setSelectedCustomer((current) =>
               current?.id === rowId ? current : ({ id: rowId } as Customer),
@@ -1237,6 +1474,7 @@ export default function CustomersPage() {
               <AccountSourcePanel customerId={selectedCustomer.id} canLinkParent />
             ) : null}
             {showSales && selectedCustomer.name ? (
+              <>
               <CustomerSalesSection
                 customerId={selectedCustomer.id}
                 customerName={selectedCustomer.name}
@@ -1247,6 +1485,9 @@ export default function CustomersPage() {
                 canChangeType={canChangeSalesAccountType(access)}
                 canChangeStatus={canChangeSalesRelationshipStatus(access)}
                 canChangePriority={canChangeSalesPriority(access)}
+                canChangeQualification={canChangeSalesQualification(access)}
+                canChangeResearch={canChangeSalesResearch(access)}
+                canEditIntelligence={canEditSalesIntelligence(access)}
                 canConfigure={canConfigureSalesLookups(access)}
                 onSaved={() => {
                   void salesProfileApi.summaries([selectedCustomer.id]).then((rows) => {
@@ -1260,6 +1501,13 @@ export default function CustomersPage() {
                   });
                 }}
               />
+              <SalesAccountWork
+                customerId={selectedCustomer.id}
+                canAddNote={canAddSalesNote(access)}
+                canCreateActivity={canCreateSalesActivity(access)}
+                canUpdateActivity={canUpdateSalesActivity(access)}
+              />
+              </>
             ) : null}
           </>
         ) : null}

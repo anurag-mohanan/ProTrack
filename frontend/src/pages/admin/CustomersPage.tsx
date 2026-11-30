@@ -27,6 +27,7 @@ import { getErrorMessage } from '../../api/client';
 import { contactsApi, customersApi } from '../../api/resources';
 import { salesProfileApi, type SalesLookups, type SalesProfileSummary } from '../../api/salesProfile';
 import { CustomerSalesSection } from '../../components/customers/CustomerSalesSection';
+import { AccountSourcePanel } from '../../components/customers/AccountSourcePanel';
 import { fetchTeams, fetchWorkingModels } from '../../api/lookups';
 import { fetchProjectTemplates, fetchProjectTypes } from '../../api/projectTemplates';
 import { ensureArray } from '../../types/pagination';
@@ -128,6 +129,8 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [country, setCountry] = useState('');
+  const [dataQuality, setDataQuality] = useState('');
   const [salesType, setSalesType] = useState('');
   const [salesStatus, setSalesStatus] = useState('');
   const [salesOwner, setSalesOwner] = useState('');
@@ -186,12 +189,14 @@ export default function CustomersPage() {
   const listFilters = useMemo(() => {
     const params: Record<string, string> = {};
     if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (country.trim()) params.country = country.trim();
+    if (dataQuality) params.data_quality = dataQuality;
     if (showSales && salesType) params.sales_account_type_id = salesType;
     if (showSales && salesStatus) params.sales_relationship_status_id = salesStatus;
     if (showSales && salesOwner) params.sales_owner_user_id = salesOwner;
     if (showSales && salesPriority) params.sales_priority_id = salesPriority;
     return params;
-  }, [debouncedSearch, salesOwner, salesPriority, salesStatus, salesType, showSales]);
+  }, [country, dataQuality, debouncedSearch, salesOwner, salesPriority, salesStatus, salesType, showSales]);
 
   const refreshCustomers = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -493,13 +498,41 @@ export default function CustomersPage() {
           ) : undefined
         }
       />
+      {canConfigureSalesLookups(access) ? (
+        <Typography variant="body2">
+          <Link component={RouterLink} to="/admin/sales-import">
+            Open the sales import
+          </Link>
+          {' · '}
+          <Link component={RouterLink} to="/admin/sales-exceptions">
+            Review held accounts
+          </Link>
+          . A dry run writes nothing. Exception review does not import the held accounts.
+        </Typography>
+      ) : null}
 
       <SearchToolbar sticky>
         <FormField
-          label="Search by name or code"
+          label="Search by name, account ID, or website"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           sx={{ minWidth: 280, flex: 1, maxWidth: 480 }}
+        />
+        <FormField
+          label="Country"
+          value={country}
+          onChange={(event) => setCountry(event.target.value)}
+          sx={{ minWidth: 160 }}
+        />
+        <FormSelect
+          label="Data quality"
+          value={dataQuality}
+          onChange={(event) => setDataQuality(String(event.target.value))}
+          options={[
+            { value: '', label: 'All records' },
+            { value: 'open_exception', label: 'Open exception' },
+          ]}
+          sx={{ minWidth: 180 }}
         />
         {showSales && salesLookups ? (
           <>
@@ -1200,6 +1233,9 @@ export default function CustomersPage() {
                 slotProps={{ input: { readOnly: true } }}
               />
             </FormSection>
+            {canConfigureSalesLookups(access) ? (
+              <AccountSourcePanel customerId={selectedCustomer.id} canLinkParent />
+            ) : null}
             {showSales && selectedCustomer.name ? (
               <CustomerSalesSection
                 customerId={selectedCustomer.id}

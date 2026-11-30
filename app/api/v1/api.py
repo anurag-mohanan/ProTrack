@@ -12,6 +12,8 @@ from app.api.v1 import (
     automation,
     calendar,
     commercial,
+    cutover_evidence,
+    cutover_review,
     control_tower,
     dashboard,
     documents,
@@ -42,6 +44,7 @@ from app.api.v1 import (
     project_types,
     working_models,
     projects,
+    sales_import,
     sales_profile,
     reports,
     resource_shifts,
@@ -167,6 +170,7 @@ api_router.include_router(admin_timesheets.router)
 api_router.include_router(non_productive_codes.router)
 api_router.include_router(settings.router)
 api_router.include_router(sales_profile.router)
+api_router.include_router(sales_import.router)
 api_router.include_router(emails.router)
 api_router.include_router(preferences.router)
 api_router.include_router(notifications.router)
@@ -190,6 +194,8 @@ api_router.include_router(exit_process.router)
 api_router.include_router(analytics.router)
 api_router.include_router(system.router)
 api_router.include_router(commercial.router)
+api_router.include_router(cutover_review.router)
+api_router.include_router(cutover_evidence.router)
 api_router.include_router(tickets.router)
 api_router.include_router(security.router)
 api_router.include_router(imports.router)

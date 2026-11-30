@@ -13,7 +13,7 @@ from app.api.deps import get_db
 from app.core.auth import create_access_token, decode_access_token
 from app.core.config import ACCESS_TOKEN_EXPIRE_MINUTES, FRONTEND_URL
 from app.core.request_context import get_client_ip, get_user_agent
-from app.core.permissions import get_role_name, get_user_permission_keys
+from app.core.permissions import get_role_name, get_user_permission_keys, normalize_role_name
 from app.core.timesheet_eligibility import (
     user_can_enter_own_timesheet,
     user_requires_timesheet,
@@ -500,7 +500,13 @@ def impersonate_user(
             detail="Administrators cannot impersonate themselves.",
         )
     target = user_crud.get(db, user_id)
-    if target is None or not target.is_active or target.is_archived or target.is_deleted:
+    if (
+        target is None
+        or not target.is_active
+        or target.is_archived
+        or target.is_deleted
+        or target.tenant_id != admin.tenant_id
+    ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not available for impersonation.",
@@ -511,7 +517,10 @@ def impersonate_user(
         entity_type=EntityType.user,
         entity_id=target.id,
         action=ActivityAction.admin_impersonation_started,
+        old_value=str(admin.id),
         new_value=target.email,
+        outcome=OUTCOME_SUCCESS,
+        module="auth",
     )
     return _issue_token(db, target, impersonator_id=admin.id)
 
@@ -527,7 +536,11 @@ def stop_impersonation(
             detail="Not currently impersonating a user.",
         )
     admin = db.get(User, token_payload.impersonator_id)
-    if admin is None or not admin.is_active:
+    if (
+        admin is None
+        or not admin.is_active
+        or normalize_role_name(get_role_name(db, admin)) != normalize_role_name("Admin")
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator session is no longer valid.",

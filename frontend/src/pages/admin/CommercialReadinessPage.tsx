@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Chip,
@@ -227,6 +228,13 @@ export default function CommercialReadinessPage() {
         title="Commercial readiness"
         subtitle="GTM sign-offs, design partners, Entra/SSO posture, and SOC2 must-fix checklist."
       />
+      <Typography variant="body2">
+        Cutover readiness is a separate human review.{' '}
+        <Link component={RouterLink} to="/admin/settings/cutover-review">
+          Open the cutover review
+        </Link>
+        . That page does not start a cutover.
+      </Typography>
 
       <ContentCard>
         <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>

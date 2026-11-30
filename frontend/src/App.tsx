@@ -204,6 +204,8 @@ const AdminSystemPage = lazy(() => import('./pages/admin/AdminSystemPage'));
 const DeveloperDiagnosticsPage = lazy(() => import('./pages/admin/DeveloperDiagnosticsPage'));
 const ContactsAdminPage = lazy(() => import('./pages/admin/ContactsPage'));
 const CustomersAdminPage = lazy(() => import('./pages/admin/CustomersPage'));
+const SalesImportPrepPage = lazy(() => import('./pages/admin/SalesImportPrepPage'));
+const SalesExceptionsPage = lazy(() => import('./pages/admin/SalesExceptionsPage'));
 const DeletedProjectsAdminPage = lazy(() => import('./pages/admin/DeletedProjectsPage'));
 const DeletedUsersAdminPage = lazy(() => import('./pages/admin/DeletedUsersPage'));
 const RebuildTimesheetStatsAdminPage = lazy(
@@ -229,6 +231,7 @@ const UsersAdminPage = lazy(() => import('./pages/admin/UsersPage'));
 const BrandingPage = lazy(() => import('./pages/admin/BrandingPage'));
 const CommercialSettingsPage = lazy(() => import('./pages/admin/CommercialSettingsPage'));
 const CommercialReadinessPage = lazy(() => import('./pages/admin/CommercialReadinessPage'));
+const CutoverReviewPage = lazy(() => import('./pages/admin/CutoverReviewPage'));
 const UserProfilePage = lazy(() => import('./pages/UserProfilePage'));
 const HistoricalImportPage = lazy(() =>
   import('./pages/HistoricalImportPage').then((module) => ({
@@ -813,6 +816,14 @@ export default function App() {
                         }
                       />
                       <Route
+                        path="/admin/settings/cutover-review"
+                        element={
+                          <LazyAdminPage>
+                            <CutoverReviewPage />
+                          </LazyAdminPage>
+                        }
+                      />
+                      <Route
                         path="/admin/settings/holidays"
                         element={
                           <LazyAdminPage>
@@ -932,6 +943,22 @@ export default function App() {
                         element={
                           <LazyAdminPage>
                             <CustomersAdminPage />
+                          </LazyAdminPage>
+                        }
+                      />
+                      <Route
+                        path="/admin/sales-exceptions"
+                        element={
+                          <LazyAdminPage>
+                            <SalesExceptionsPage />
+                          </LazyAdminPage>
+                        }
+                      />
+                      <Route
+                        path="/admin/sales-import"
+                        element={
+                          <LazyAdminPage>
+                            <SalesImportPrepPage />
                           </LazyAdminPage>
                         }
                       />

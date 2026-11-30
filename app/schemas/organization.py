@@ -128,7 +128,7 @@ class CustomerUpdate(BlankOptionalFieldsMixin, BaseModel):
 
 
 class CustomerRead(CustomerBase, TimestampSchema):
-    pass
+    parent_customer_id: UUID | None = None
 
 
 class PaymentMilestoneBase(BaseModel):

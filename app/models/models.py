@@ -833,6 +833,9 @@ class Customer(Base, TimestampMixin, TenantMixin):
     city: Mapped[Optional[str]] = mapped_column(String(100))
     website: Mapped[Optional[str]] = mapped_column(String(255))
     tax_registration_number: Mapped[Optional[str]] = mapped_column(String(100))
+    parent_customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=True
+    )
 
     contacts: Mapped[list[Contact]] = relationship(
         back_populates="customer", cascade="all, delete-orphan"

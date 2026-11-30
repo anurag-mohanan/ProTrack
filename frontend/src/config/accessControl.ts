@@ -133,6 +133,16 @@ export const SPECIAL_PREVIEW_SALES_ALLOCATION = 'preview_sales_allocation';
 export const SPECIAL_EXECUTE_SALES_ALLOCATION = 'execute_sales_allocation';
 export const SPECIAL_SET_SALES_ALLOCATION_TARGET = 'set_sales_allocation_target';
 export const SPECIAL_VIEW_SALES_ALLOCATION_HISTORY = 'view_sales_allocation_history';
+export const SPECIAL_VIEW_SALES_CONTACTS = 'view_sales_contacts';
+export const SPECIAL_CREATE_SALES_CONTACT = 'create_sales_contact';
+export const SPECIAL_EDIT_SALES_CONTACT = 'edit_sales_contact';
+export const SPECIAL_ASSIGN_SALES_CONTACT_OWNER = 'assign_sales_contact_owner';
+export const SPECIAL_EDIT_SALES_CONTACT_ROLES = 'edit_sales_contact_roles';
+export const SPECIAL_EDIT_SALES_CONTACT_INFLUENCE = 'edit_sales_contact_influence';
+export const SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP = 'edit_sales_contact_relationship';
+export const SPECIAL_ADD_SALES_CONTACT_NOTE = 'add_sales_contact_note';
+export const SPECIAL_CREATE_SALES_CONTACT_ACTIVITY = 'create_sales_contact_activity';
+export const SPECIAL_BULK_UPDATE_SALES_CONTACTS = 'bulk_update_sales_contacts';
 export const SPECIAL_CONFIGURE_SALES_LOOKUPS = 'configure_sales_lookups';
 
 export type SpecialPermissionKey =
@@ -196,6 +206,16 @@ export type SpecialPermissionKey =
   | typeof SPECIAL_EXECUTE_SALES_ALLOCATION
   | typeof SPECIAL_SET_SALES_ALLOCATION_TARGET
   | typeof SPECIAL_VIEW_SALES_ALLOCATION_HISTORY
+  | typeof SPECIAL_VIEW_SALES_CONTACTS
+  | typeof SPECIAL_CREATE_SALES_CONTACT
+  | typeof SPECIAL_EDIT_SALES_CONTACT
+  | typeof SPECIAL_ASSIGN_SALES_CONTACT_OWNER
+  | typeof SPECIAL_EDIT_SALES_CONTACT_ROLES
+  | typeof SPECIAL_EDIT_SALES_CONTACT_INFLUENCE
+  | typeof SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP
+  | typeof SPECIAL_ADD_SALES_CONTACT_NOTE
+  | typeof SPECIAL_CREATE_SALES_CONTACT_ACTIVITY
+  | typeof SPECIAL_BULK_UPDATE_SALES_CONTACTS
   | typeof SPECIAL_CONFIGURE_SALES_LOOKUPS;
 
 export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
@@ -259,6 +279,16 @@ export const ALL_SPECIAL_PERMISSIONS: SpecialPermissionKey[] = [
   SPECIAL_EXECUTE_SALES_ALLOCATION,
   SPECIAL_SET_SALES_ALLOCATION_TARGET,
   SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+  SPECIAL_VIEW_SALES_CONTACTS,
+  SPECIAL_CREATE_SALES_CONTACT,
+  SPECIAL_EDIT_SALES_CONTACT,
+  SPECIAL_ASSIGN_SALES_CONTACT_OWNER,
+  SPECIAL_EDIT_SALES_CONTACT_ROLES,
+  SPECIAL_EDIT_SALES_CONTACT_INFLUENCE,
+  SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP,
+  SPECIAL_ADD_SALES_CONTACT_NOTE,
+  SPECIAL_CREATE_SALES_CONTACT_ACTIVITY,
+  SPECIAL_BULK_UPDATE_SALES_CONTACTS,
   SPECIAL_CONFIGURE_SALES_LOOKUPS,
 ];
 
@@ -323,6 +353,16 @@ export const SPECIAL_PERMISSION_LABELS: Record<SpecialPermissionKey, string> = {
   [SPECIAL_EXECUTE_SALES_ALLOCATION]: 'Allocate Sales Accounts',
   [SPECIAL_SET_SALES_ALLOCATION_TARGET]: 'Set Sales Allocation Targets',
   [SPECIAL_VIEW_SALES_ALLOCATION_HISTORY]: 'View Sales Allocation History',
+  [SPECIAL_VIEW_SALES_CONTACTS]: 'View Sales Contacts',
+  [SPECIAL_CREATE_SALES_CONTACT]: 'Create Sales Contacts',
+  [SPECIAL_EDIT_SALES_CONTACT]: 'Edit Sales Contacts',
+  [SPECIAL_ASSIGN_SALES_CONTACT_OWNER]: 'Assign Sales Contact Owners',
+  [SPECIAL_EDIT_SALES_CONTACT_ROLES]: 'Edit Sales Contact Roles',
+  [SPECIAL_EDIT_SALES_CONTACT_INFLUENCE]: 'Edit Sales Contact Influence',
+  [SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP]: 'Edit Sales Contact Relationship',
+  [SPECIAL_ADD_SALES_CONTACT_NOTE]: 'Add Sales Contact Notes',
+  [SPECIAL_CREATE_SALES_CONTACT_ACTIVITY]: 'Record Sales Contact Activities',
+  [SPECIAL_BULK_UPDATE_SALES_CONTACTS]: 'Bulk Update Sales Contacts',
   [SPECIAL_CONFIGURE_SALES_LOOKUPS]: 'Configure Sales Classifications',
 };
 

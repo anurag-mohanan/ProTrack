@@ -316,6 +316,9 @@ from app.db.phase117_sales_queue_schema_sync import (
 from app.db.phase118_sales_allocation_schema_sync import (
     ensure_phase118_sales_allocation_foundation,
 )
+from app.db.phase119_sales_contact_schema_sync import (
+    ensure_phase119_sales_contact_foundation,
+)
 from app.db.phase106_shift_aware_allocation_schema_sync import (
     ensure_phase106_shift_aware_allocation_foundation,
 )
@@ -443,6 +446,7 @@ async def lifespan(app: FastAPI):
         ("phase116_sales_qualification", ensure_phase116_sales_qualification_foundation),
         ("phase117_sales_queue", ensure_phase117_sales_queue_foundation),
         ("phase118_sales_allocation", ensure_phase118_sales_allocation_foundation),
+        ("phase119_sales_contact", ensure_phase119_sales_contact_foundation),
         ("project_actual_hours", ensure_project_actual_hours),
         ("project_health", ensure_project_health),
         ("timesheet_approval_comments", ensure_timesheet_approval_comments),

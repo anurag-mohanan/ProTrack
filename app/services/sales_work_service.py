@@ -32,6 +32,7 @@ ACTIVITY_TYPES = {
     "linkedin": "LinkedIn",
     "meeting": "Meeting",
     "follow_up": "Follow-up",
+    "visit": "Visit",
     "other": "Other",
 }
 
@@ -92,6 +93,7 @@ def add_activity(db: Session, customer_id: uuid.UUID, data: dict, user: User) ->
         summary=(data.get("summary") or "").strip(),
         follow_up_on=data.get("follow_up_on"),
         outcome=(data.get("outcome") or "").strip() or None,
+        contact_id=_contact_for_activity(db, customer_id, data.get("contact_id")),
         created_by_id=user.id,
     )
     db.add(row)
@@ -330,6 +332,21 @@ def _customer(db: Session, customer_id: uuid.UUID) -> Customer:
     return customer
 
 
+def _contact_for_activity(db: Session, customer_id: uuid.UUID, contact_id):
+    if not contact_id:
+        return None
+    from app.models.sales import SalesContact
+
+    try:
+        parsed = uuid.UUID(str(contact_id))
+    except ValueError as exc:
+        raise ProTrackValidationError("Choose a contact on this account") from exc
+    contact = db.get(SalesContact, parsed)
+    if contact is None or contact.customer_id != customer_id:
+        raise ProTrackValidationError("Choose a contact on this account")
+    return contact.id
+
+
 def _activity_type(value: str | None) -> str:
     code = (value or "").strip()
     if code not in ACTIVITY_TYPES:
@@ -375,4 +392,5 @@ def _activity_payload(db: Session, row: SalesAccountActivity) -> dict:
         "outcome": row.outcome,
         "completed_at": row.completed_at,
         "created_at": row.created_at,
+        "contact_id": row.contact_id,
     }

@@ -155,6 +155,9 @@ class SalesAccountActivity(Base, TimestampMixin, TenantMixin):
     follow_up_on: Mapped[Optional[date]] = mapped_column(Date)
     outcome: Mapped[Optional[str]] = mapped_column(String(200))
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    contact_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contacts.id"), nullable=True, index=True
+    )
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
@@ -209,6 +212,7 @@ class SalesBulkOperationItem(Base, TimestampMixin, TenantMixin):
     previous_value: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     new_value: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     outcome: Mapped[str] = mapped_column(String(20), nullable=False, default="UPDATED")
+    contact_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
 
 class SalesOwnerAllocationTarget(Base, TimestampMixin, TenantMixin):
@@ -224,3 +228,100 @@ class SalesOwnerAllocationTarget(Base, TimestampMixin, TenantMixin):
     updated_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
+
+
+class SalesContactLookup(Base, TimestampMixin, TenantMixin):
+    __abstract__ = True
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(60), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class SalesContactRole(SalesContactLookup):
+    __tablename__ = "sales_contact_roles"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_sales_contact_roles_tenant_code"),)
+
+
+class SalesContactInfluence(SalesContactLookup):
+    __tablename__ = "sales_contact_influences"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_sales_contact_influences_tenant_code"),)
+
+
+class SalesContactRelationship(SalesContactLookup):
+    __tablename__ = "sales_contact_relationships"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_sales_contact_relationships_tenant_code"),)
+
+
+class SalesContact(Base, TimestampMixin, TenantMixin):
+    """A person at an existing account. This is not a ProTrack user."""
+
+    __tablename__ = "sales_contacts"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    job_title: Mapped[Optional[str]] = mapped_column(String(150))
+    department: Mapped[Optional[str]] = mapped_column(String(150))
+    work_email: Mapped[Optional[str]] = mapped_column(String(255))
+    alternate_email: Mapped[Optional[str]] = mapped_column(String(255))
+    work_phone: Mapped[Optional[str]] = mapped_column(String(50))
+    mobile_phone: Mapped[Optional[str]] = mapped_column(String(50))
+    linkedin_url: Mapped[Optional[str]] = mapped_column(String(500))
+    other_profile_url: Mapped[Optional[str]] = mapped_column(String(500))
+    influence_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contact_influences.id"), nullable=True
+    )
+    relationship_status_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contact_relationships.id"), nullable=True
+    )
+    owner_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    location: Mapped[Optional[str]] = mapped_column(String(200))
+    country: Mapped[Optional[str]] = mapped_column(String(120))
+    preferred_method: Mapped[Optional[str]] = mapped_column(String(40))
+    source_type: Mapped[Optional[str]] = mapped_column(String(40))
+    source_reference: Mapped[Optional[str]] = mapped_column(String(500))
+    verification_status: Mapped[str] = mapped_column(String(30), nullable=False, default="not_verified")
+    recorded_on: Mapped[Optional[date]] = mapped_column(Date)
+    last_contact_on: Mapped[Optional[date]] = mapped_column(Date)
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    updated_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    customer = relationship("Customer")
+    influence = relationship("SalesContactInfluence")
+    relationship_status = relationship("SalesContactRelationship")
+    owner = relationship("User", foreign_keys=[owner_user_id])
+
+
+class SalesContactRoleLink(Base, TenantMixin):
+    """A contact can hold more than one role."""
+
+    __tablename__ = "sales_contact_role_links"
+
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contacts.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contact_roles.id"), primary_key=True
+    )
+    role = relationship("SalesContactRole")
+
+
+class SalesContactNote(Base, TimestampMixin, TenantMixin):
+    """Dated note for one contact. Account notes stay on the account."""
+
+    __tablename__ = "sales_contact_notes"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("sales_contacts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=False, index=True)
+    author_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    author = relationship("User")

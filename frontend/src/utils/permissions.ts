@@ -98,6 +98,16 @@ import {
   SPECIAL_EXECUTE_SALES_ALLOCATION,
   SPECIAL_SET_SALES_ALLOCATION_TARGET,
   SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+  SPECIAL_VIEW_SALES_CONTACTS,
+  SPECIAL_CREATE_SALES_CONTACT,
+  SPECIAL_EDIT_SALES_CONTACT,
+  SPECIAL_ASSIGN_SALES_CONTACT_OWNER,
+  SPECIAL_EDIT_SALES_CONTACT_ROLES,
+  SPECIAL_EDIT_SALES_CONTACT_INFLUENCE,
+  SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP,
+  SPECIAL_ADD_SALES_CONTACT_NOTE,
+  SPECIAL_CREATE_SALES_CONTACT_ACTIVITY,
+  SPECIAL_BULK_UPDATE_SALES_CONTACTS,
   SPECIAL_CONFIGURE_SALES_LOOKUPS,
   type ModuleKey,
   type SpecialPermissionKey,
@@ -282,6 +292,16 @@ const DEFAULT_SPECIAL_BY_ROLE: Record<string, SpecialPermissionKey[]> = {
     SPECIAL_EXECUTE_SALES_ALLOCATION,
     SPECIAL_SET_SALES_ALLOCATION_TARGET,
     SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+    SPECIAL_VIEW_SALES_CONTACTS,
+    SPECIAL_CREATE_SALES_CONTACT,
+    SPECIAL_EDIT_SALES_CONTACT,
+    SPECIAL_ASSIGN_SALES_CONTACT_OWNER,
+    SPECIAL_EDIT_SALES_CONTACT_ROLES,
+    SPECIAL_EDIT_SALES_CONTACT_INFLUENCE,
+    SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP,
+    SPECIAL_ADD_SALES_CONTACT_NOTE,
+    SPECIAL_CREATE_SALES_CONTACT_ACTIVITY,
+    SPECIAL_BULK_UPDATE_SALES_CONTACTS,
   ],
   [ROLES.DIRECTOR_OF_HR]: EXECUTIVE_SPECIALS,
   [ROLES.DIRECTOR_OF_ACCOUNTS]: EXECUTIVE_SPECIALS,
@@ -646,6 +666,16 @@ export function resolveSpecialPermissions(ctx: AccessContext): SpecialPermission
     SPECIAL_EXECUTE_SALES_ALLOCATION,
     SPECIAL_SET_SALES_ALLOCATION_TARGET,
     SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+    SPECIAL_VIEW_SALES_CONTACTS,
+    SPECIAL_CREATE_SALES_CONTACT,
+    SPECIAL_EDIT_SALES_CONTACT,
+    SPECIAL_ASSIGN_SALES_CONTACT_OWNER,
+    SPECIAL_EDIT_SALES_CONTACT_ROLES,
+    SPECIAL_EDIT_SALES_CONTACT_INFLUENCE,
+    SPECIAL_EDIT_SALES_CONTACT_RELATIONSHIP,
+    SPECIAL_ADD_SALES_CONTACT_NOTE,
+    SPECIAL_CREATE_SALES_CONTACT_ACTIVITY,
+    SPECIAL_BULK_UPDATE_SALES_CONTACTS,
     SPECIAL_CONFIGURE_SALES_LOOKUPS,
   ] as const) {
     if (roleDefaults.includes(perm)) merged.add(perm);
@@ -1086,6 +1116,22 @@ export function canExecuteSalesAllocation(roleNameOrContext: string | AccessCont
 
 export function canSetSalesAllocationTarget(roleNameOrContext: string | AccessContext): boolean {
   return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_SET_SALES_ALLOCATION_TARGET);
+}
+
+export function canViewSalesContacts(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_VIEW_SALES_CONTACTS);
+}
+
+export function canCreateSalesContact(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CREATE_SALES_CONTACT);
+}
+
+export function canEditSalesContact(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_EDIT_SALES_CONTACT);
+}
+
+export function canAssignSalesContactOwner(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_ASSIGN_SALES_CONTACT_OWNER);
 }
 
 export function getMainNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {

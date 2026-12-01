@@ -24,7 +24,6 @@ import {
   FilterToolbar,
   FormSelect,
   KpiMetricCard,
-  ModernPageHeader,
   OperationalDataTable,
   StickyHeaderCell,
   StickyTableCell,
@@ -33,6 +32,7 @@ import {
 } from '../components/ui/design-system';
 import { QUERY_STALE_TIMES } from '../config/queryConfig';
 import { formatDisplayValue, formatNumber, toFiniteNumber } from '../utils/format';
+import { WorkforceWorkspaceHeader } from '../components/workforce/WorkforceWorkspaceHeader';
 
 export function WorkloadPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -162,10 +162,7 @@ export function WorkloadPage() {
 
   return (
     <PageContainer>
-      <ModernPageHeader
-        title="Workload Dashboard"
-        subtitle="Designer heatmap, utilization summary, and team capacity forecasts"
-      />
+      <WorkforceWorkspaceHeader view="workload" />
 
       <Box sx={{ mb: 2.5 }}>
         <KpiStrip columns={4}>

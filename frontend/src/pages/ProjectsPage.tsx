@@ -5,7 +5,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { navigateWithBack } from '../hooks/useBackNavigation';
 import { useOpenCreateFromQuery } from '../hooks/useOpenCreateFromQuery';
 import { designTokens } from '../theme/designTokens';
@@ -33,6 +33,7 @@ import { groupProjectsByTeamThenStream } from '../utils/projectTeamStreamHierarc
 import { ProjectClassificationFilterStrip } from '../components/projects/command-center/ProjectClassificationFilterStrip';
 import { ProjectQuickFilterStrip } from '../components/projects/command-center/ProjectQuickFilterStrip';
 import { ProjectStreamCards } from '../components/projects/command-center/ProjectStreamCards';
+import { ProjectWorkspaceViewSwitch } from '../components/projects/ProjectWorkspaceViewSwitch';
 import { ProsohmButton } from '../components/ui/ProsohmButton';
 import { FilterDrawer, FilterToolbar } from '../components/ui/design-system';
 import { QUERY_STALE_TIMES } from '../config/queryConfig';
@@ -180,6 +181,15 @@ export function ProjectsPage() {
 
   // Shareable URL state (non-sensitive filters only).
   useEffect(() => {
+    // Leaving for the Planning Board. Writing query params here cancels that redirect
+    // and leaves the Projects route blank.
+    if (
+      userHasModule(access, MODULE_PLANNING_BOARD) &&
+      searchParams.get('view') !== 'list' &&
+      !searchParamsHaveDeepLinks(searchParams)
+    ) {
+      return;
+    }
     const next = new URLSearchParams(searchParams);
     const setOrDelete = (key: string, value: string | undefined) => {
       if (value) next.set(key, value);
@@ -208,7 +218,7 @@ export function ProjectsPage() {
     if (current !== upcoming) {
       setSearchParams(next, { replace: true });
     }
-  }, [appliedFilters, selectedStreamIds, selectedTeamIds, searchParams, setSearchParams]);
+  }, [access, appliedFilters, selectedStreamIds, selectedTeamIds, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
@@ -854,6 +864,15 @@ export function ProjectsPage() {
     [appliedFilters, customerNameMap, projectTypeNameMap, streamNameMap, smallTaskTypeNameMap, teamNameMap, userNameMap],
   );
 
+  const openPlanningBoard =
+    userHasModule(access, MODULE_PLANNING_BOARD) &&
+    searchParams.get('view') !== 'list' &&
+    !searchParamsHaveDeepLinks(searchParams);
+
+  if (openPlanningBoard) {
+    return <Navigate to="/planning-board" replace />;
+  }
+
   if (projectsQuery.error) {
     return (
       <ErrorState
@@ -878,7 +897,7 @@ export function ProjectsPage() {
         >
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="h6" sx={{ fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.25 }}>
-              Project Command Center
+              Projects
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.15 }}>
               {subtitle}
@@ -886,28 +905,12 @@ export function ProjectsPage() {
           </Box>
           <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
             {userHasModule(access, MODULE_PLANNING_BOARD) ? (
-              <ToggleButtonGroup
-                exclusive
-                size="small"
+              <ProjectWorkspaceViewSwitch
                 value="list"
-                aria-label="Project view"
-                onChange={(_event, next: string | null) => {
+                onChange={(next) => {
                   if (next === 'board') navigate('/planning-board');
                 }}
-                sx={{
-                  '& .MuiToggleButton-root': {
-                    px: 1.1,
-                    py: 0.2,
-                    textTransform: 'none',
-                    fontWeight: 700,
-                    fontSize: '0.75rem',
-                    lineHeight: 1.4,
-                  },
-                }}
-              >
-                <ToggleButton value="list">List</ToggleButton>
-                <ToggleButton value="board">Planning Board</ToggleButton>
-              </ToggleButtonGroup>
+              />
             ) : null}
             {showArchivedLink ? (
               <ProsohmButton

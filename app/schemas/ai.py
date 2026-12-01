@@ -221,6 +221,7 @@ class WallProjectCard(BaseModel):
 
     project_id: UUID | None = None
     tool_number: str
+    part_description: str | None = None
     customer_name: str | None = None
     designer_name: str | None = None
     surfacer_name: str | None = None
@@ -232,6 +233,8 @@ class WallProjectCard(BaseModel):
     project_stage: str | None = None
     current_milestone: str | None = None
     progress_percent: float = 0
+    completed_milestones: int = 0
+    total_milestones: int = 0
     quoted_hours: float = 0
     actual_hours: float = 0
     variance_hours: float = 0

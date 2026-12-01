@@ -55,9 +55,11 @@ export function PlanningBoardLayout() {
       >
         <Toolbar
           sx={{
-            gap: 1.5,
+            gap: 1,
             minHeight: { xs: 52, md: 56 },
-            height: { xs: 52, md: 56 },
+            height: 'auto',
+            flexWrap: 'wrap',
+            py: 0.75,
             px: { xs: 1.5, md: 2 },
           }}
         >
@@ -87,7 +89,7 @@ export function PlanningBoardLayout() {
               textOverflow: 'ellipsis',
             }}
           >
-            Planning Board — Live
+            Projects
           </Typography>
 
           <Chip

@@ -4,7 +4,6 @@ import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded';
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
-import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import AccountBalanceRoundedIcon from '@mui/icons-material/AccountBalanceRounded';
 import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
 import PsychologyRoundedIcon from '@mui/icons-material/PsychologyRounded';
@@ -356,20 +355,6 @@ const NAV_MODULE_CONFIG: Array<{
   // Archived projects intentionally omitted from Engineering Operations primary nav
   // (Ops/EM: not a day-to-day strip item). Reach via Projects filters or Admin → Archived Records.
   { module: MODULE_TIMESHEETS, label: 'Timesheets', path: '/timesheets', icon: ScheduleRoundedIcon },
-  { module: MODULE_WORKLOAD, label: 'Workload', path: '/workload', icon: GroupsRoundedIcon },
-  {
-    module: MODULE_RESOURCE_PLANNING,
-    label: 'Resource Planning',
-    path: '/resource-planning',
-    icon: CalendarMonthRoundedIcon,
-  },
-  { module: MODULE_CALENDAR, label: 'Calendar', path: '/calendar', icon: CalendarMonthRoundedIcon },
-  {
-    module: MODULE_PLANNING_BOARD,
-    label: 'Planning Board',
-    path: '/planning-board',
-    icon: CalendarMonthRoundedIcon,
-  },
   { module: MODULE_DASHBOARD, label: 'Assistant', path: '/assistant', icon: SmartToyRoundedIcon },
 ];
 
@@ -1133,6 +1118,32 @@ export function canAssignSalesContactOwner(roleNameOrContext: string | AccessCon
   return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_ASSIGN_SALES_CONTACT_OWNER);
 }
 
+export type WorkforceViewId = 'workload' | 'planning' | 'calendar';
+
+export const WORKFORCE_PATHS = ['/workforce', '/workload', '/resource-planning', '/calendar'] as const;
+
+export function listWorkforceViews(
+  roleNameOrContext: string | AccessContext,
+): Array<{ id: WorkforceViewId; label: string; path: string }> {
+  const ctx = toAccessContext(roleNameOrContext);
+  const views: Array<{ id: WorkforceViewId; label: string; path: string }> = [];
+  if (canViewWorkload(ctx)) {
+    views.push({ id: 'workload', label: 'Workload', path: '/workload' });
+  }
+  if (canViewResourcePlanning(ctx)) {
+    views.push({ id: 'planning', label: 'Resource Planning', path: '/resource-planning' });
+  }
+  if (userHasModule(ctx, MODULE_CALENDAR)) {
+    views.push({ id: 'calendar', label: 'Calendar', path: '/calendar' });
+  }
+  return views;
+}
+
+/** Workload when granted; otherwise the first remaining workforce view. */
+export function workforceDefaultPath(roleNameOrContext: string | AccessContext): string {
+  return listWorkforceViews(roleNameOrContext)[0]?.path ?? '/dashboard';
+}
+
 export function getMainNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
   const ctx = toAccessContext(roleNameOrContext);
   if (isPlanningBoardRole(ctx.role_name)) {
@@ -1140,8 +1151,8 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
       {
         module: MODULE_PLANNING_BOARD,
         path: '/planning-board',
-        icon: CalendarMonthRoundedIcon,
-        label: 'Planning Board',
+        icon: FolderRoundedIcon,
+        label: 'Projects',
       },
       {
         module: MODULE_TICKETS,
@@ -1153,7 +1164,7 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
   }
   const modules = new Set(resolveModules(ctx));
 
-  return NAV_MODULE_CONFIG.filter((item) => modules.has(item.module))
+  const items: MainNavItem[] = NAV_MODULE_CONFIG.filter((item) => modules.has(item.module))
     .filter((item) => !item.visible || item.visible(ctx))
     .map((item) => ({
     module: item.module,
@@ -1161,6 +1172,33 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
     icon: item.icon,
     label: typeof item.label === 'function' ? item.label(ctx) : item.label,
   }));
+
+  const workforceViews = listWorkforceViews(ctx).filter((view) => {
+    if (view.id === 'workload') return modules.has(MODULE_WORKLOAD);
+    if (view.id === 'planning') {
+      return (
+        modules.has(MODULE_RESOURCE_PLANNING) ||
+        userHasSpecial(ctx, SPECIAL_VIEW_RESOURCE_PLANNING)
+      );
+    }
+    return modules.has(MODULE_CALENDAR);
+  });
+  if (workforceViews.length > 0) {
+    const timesheetIndex = items.findIndex((item) => item.path === '/timesheets');
+    const landing = workforceViews.find((view) => view.id === 'workload') ?? workforceViews[0];
+    items.splice(timesheetIndex >= 0 ? timesheetIndex + 1 : items.length, 0, {
+      module: landing.id === 'workload'
+        ? MODULE_WORKLOAD
+        : landing.id === 'planning'
+          ? MODULE_RESOURCE_PLANNING
+          : MODULE_CALENDAR,
+      path: '/workforce',
+      icon: GroupsRoundedIcon,
+      label: 'Workforce',
+      activePaths: [...WORKFORCE_PATHS],
+    });
+  }
+  return items;
 }
 
 /** Sidebar entries for the implemented sales pages. Visibility uses existing sales permissions. */

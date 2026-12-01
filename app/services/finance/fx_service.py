@@ -97,11 +97,12 @@ def locked_inr_per_unit(
     base_inr: Decimal | int | str | None,
     fx_rate: Decimal | int | str | None = None,
 ) -> Decimal | None:
-    """Transaction-currency units per one INR, from the rate locked on the quote.
+    """INR per one unit of the transaction currency, from the rate locked on the quote.
 
     INR needs no conversion. A foreign amount is converted only when the revision
-    stored a distinct INR equivalent, or an explicit rate above 1. A missing rate
-    is not treated as 1.
+    stored a distinct INR equivalent (INR total ÷ native total), or an explicit
+    rate above 1. A missing rate is not treated as 1. Callers multiply a native
+    amount by this rate once. They must not also divide by it.
     """
     code = (currency_code or BASE_CURRENCY).upper()
     quoted = Decimal(str(quoted_native or 0))
@@ -114,6 +115,21 @@ def locked_inr_per_unit(
     if rate > 1:
         return rate
     return None
+
+
+def reporting_completeness(excluded_count: int) -> dict:
+    """Describe an INR total that omitted documents with no locked rate.
+
+    The omitted documents are not added as zero. The total is complete only when
+    every document in the population had a usable rate.
+    """
+    excluded = int(excluded_count or 0)
+    incomplete = excluded > 0
+    return {
+        "totals_status": "incomplete" if incomplete else "complete",
+        "incomplete_reason": "missing_locked_conversion_rate" if incomplete else None,
+        "excluded_unconverted_count": excluded,
+    }
 
 
 def locked_inr_amount(

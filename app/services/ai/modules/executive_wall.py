@@ -150,12 +150,15 @@ def _card_from_project(
     milestone: str | None = None,
     attention_reason: str | None = None,
     progress_percent: float = 0,
+    completed_milestones: int = 0,
+    total_milestones: int = 0,
 ) -> WallProjectCard:
     contributors = [name for name in (designer_name, surfacer_name) if name]
     quoted, actual, variance_hours, variance_percent = _hours_metrics(project)
     return WallProjectCard(
         project_id=project.id,
         tool_number=project.tool_number or "—",
+        part_description=project.part_description or None,
         customer_name=customer_name,
         designer_name=designer_name,
         surfacer_name=surfacer_name,
@@ -167,6 +170,8 @@ def _card_from_project(
         project_stage=_stage_value(project),
         current_milestone=milestone,
         progress_percent=progress_percent,
+        completed_milestones=completed_milestones,
+        total_milestones=total_milestones,
         quoted_hours=quoted,
         actual_hours=actual,
         variance_hours=variance_hours,
@@ -233,6 +238,8 @@ def _build_teams_live(
                     team_name=team_name,
                     milestone=milestone_names.get(project.id),
                     progress_percent=percent,
+                    completed_milestones=progress.completed_milestones if progress else 0,
+                    total_milestones=progress.total_milestones if progress else 0,
                 )
             )
         return sorted(
@@ -332,6 +339,7 @@ def _attention_cards(ctx: AiContext, *, reason: str, limit: int = 12) -> list[Wa
         }
 
     workers = _batch_worker_names(ctx.db, list(projects.values()))
+    progress_by_project = batch_calculate_progress(ctx.db, project_ids) if project_ids else {}
     cards: list[WallProjectCard] = []
     for row in filtered:
         project = projects.get(row.project_id)
@@ -345,10 +353,12 @@ def _attention_cards(ctx: AiContext, *, reason: str, limit: int = 12) -> list[Wa
         variance_percent = None
         if project is not None:
             quoted, actual, variance_hours, variance_percent = _hours_metrics(project)
+        progress = progress_by_project.get(row.project_id)
         cards.append(
             WallProjectCard(
                 project_id=row.project_id,
                 tool_number=row.tool_number,
+                part_description=project.part_description if project is not None else None,
                 customer_name=row.customer_name,
                 designer_name=designer_name or row.designer_name,
                 surfacer_name=surfacer_name,
@@ -365,6 +375,9 @@ def _attention_cards(ctx: AiContext, *, reason: str, limit: int = 12) -> list[Wa
                 ),
                 project_stage=_stage_value(project) if project else None,
                 current_milestone=row.current_milestone,
+                progress_percent=float(progress.progress_percent) if progress else 0.0,
+                completed_milestones=progress.completed_milestones if progress else 0,
+                total_milestones=progress.total_milestones if progress else 0,
                 quoted_hours=quoted,
                 actual_hours=actual,
                 variance_hours=variance_hours,

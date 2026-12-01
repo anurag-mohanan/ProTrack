@@ -19,7 +19,7 @@ from app.services.finance.payment_terms_service import (
     DEFAULT_DUE_SOON_DAYS,
     payment_timing_status,
 )
-from app.services.finance.fx_service import locked_inr_per_unit
+from app.services.finance.fx_service import locked_inr_per_unit, reporting_completeness
 from app.services.finance.quote_cash_ledger_service import (
     STATUS_OVER_INVOICED_REQUIRES_REVIEW,
     _current_revision,
@@ -136,10 +136,21 @@ def list_quote_financial_snapshots(
     return out
 
 
-def _inr(native, rate: Decimal | None) -> Decimal:
+def _inr(native, rate: Decimal | None) -> Decimal | None:
+    """Convert one native amount. None means the document is unresolved, not worth zero."""
     if rate is None:
-        return Decimal("0.00")
+        return None
     return (_d(native) * rate).quantize(Decimal("0.01"))
+
+
+def _sum_inr(snapshots: list[dict], field: str) -> Decimal:
+    total = Decimal("0.00")
+    for snapshot in snapshots:
+        converted = _inr(snapshot.get(field), snapshot.get("inr_per_unit"))
+        if converted is None:
+            continue
+        total += converted
+    return total.quantize(Decimal("0.01"))
 
 
 def aggregate_customer_financial_summary(
@@ -164,12 +175,12 @@ def aggregate_customer_financial_summary(
         want_closed = lifecycle == "closed"
         snapshots = [s for s in snapshots if bool(s.get("is_financially_closed")) == want_closed]
 
-    awarded = sum((_inr(s.get("awarded_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
-    invoiced = sum((_inr(s.get("invoiced_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
-    to_invoice = sum((_inr(s.get("remaining_to_invoice"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
-    collected = sum((_inr(s.get("paid_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
-    outstanding = sum((_inr(s.get("outstanding_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
-    closed_waived = sum((_inr(s.get("closed_balance_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00"))
+    awarded = _sum_inr(snapshots, "awarded_amount")
+    invoiced = _sum_inr(snapshots, "invoiced_amount")
+    to_invoice = _sum_inr(snapshots, "remaining_to_invoice")
+    collected = _sum_inr(snapshots, "paid_amount")
+    outstanding = _sum_inr(snapshots, "outstanding_amount")
+    closed_waived = _sum_inr(snapshots, "closed_balance_amount")
     unconverted = [s for s in snapshots if s.get("inr_per_unit") is None]
 
     # Project counts (unique project_ids; quotes without project count as separate keys)
@@ -194,8 +205,12 @@ def aggregate_customer_financial_summary(
             key, {"count": 0, "awarded": Decimal("0.00"), "outstanding": Decimal("0.00")}
         )
         bucket["count"] += 1
-        bucket["awarded"] += _inr(s.get("awarded_amount"), s.get("inr_per_unit"))
-        bucket["outstanding"] += _inr(s.get("outstanding_amount"), s.get("inr_per_unit"))
+        awarded_inr = _inr(s.get("awarded_amount"), s.get("inr_per_unit"))
+        outstanding_inr = _inr(s.get("outstanding_amount"), s.get("inr_per_unit"))
+        if awarded_inr is not None:
+            bucket["awarded"] += awarded_inr
+        if outstanding_inr is not None:
+            bucket["outstanding"] += outstanding_inr
 
     # Receivable aging from invoice lines (FIFO paid)
     aging = {
@@ -263,7 +278,7 @@ def aggregate_customer_financial_summary(
                     "invoice_amount": alloc["invoice_amount"],
                     "paid_amount": alloc["paid_amount"],
                     "outstanding": ostand_native,
-                    "outstanding_inr": ostand if rate is not None else None,
+                    "outstanding_inr": ostand,
                     **timing,
                 }
             )
@@ -294,8 +309,12 @@ def aggregate_customer_financial_summary(
         schedule = None
         if quote_obj is not None:
             schedule = summarize_quote_payment_schedule(db, quote=quote_obj, as_of=today)
-            future_ms += _inr(schedule.get("future_milestone_amount"), s.get("inr_per_unit"))
-            ready_ms += _inr(schedule.get("ready_to_invoice_amount"), s.get("inr_per_unit"))
+            future_part = _inr(schedule.get("future_milestone_amount"), s.get("inr_per_unit"))
+            ready_part = _inr(schedule.get("ready_to_invoice_amount"), s.get("inr_per_unit"))
+            if future_part is not None:
+                future_ms += future_part
+            if ready_part is not None:
+                ready_ms += ready_part
         rate = s.get("inr_per_unit")
         quotes_out.append(
             {
@@ -395,6 +414,7 @@ def aggregate_customer_financial_summary(
         "as_of": today.isoformat(),
         "reporting_currency": "INR",
         "conversion_method": "locked_quote_revision_rate",
+        **reporting_completeness(len(unconverted)),
         "unconverted_quote_count": len(unconverted),
         "unconverted_quotes": [
             {
@@ -464,18 +484,13 @@ def project_financial_summary(
         "is_financially_closed": closed,
         "finance_lifecycle": "closed" if closed else "active",
         "quote_count": len(snapshots),
+        **reporting_completeness(len(unconverted)),
         "unconverted_quote_count": len(unconverted),
-        "awarded": sum((_inr(s.get("awarded_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
-        "invoiced": sum((_inr(s.get("invoiced_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
-        "to_be_invoiced": sum(
-            (_inr(s.get("remaining_to_invoice"), s.get("inr_per_unit")) for s in snapshots),
-            Decimal("0.00"),
-        ),
-        "collected": sum((_inr(s.get("paid_amount"), s.get("inr_per_unit")) for s in snapshots), Decimal("0.00")),
-        "outstanding": sum(
-            (_inr(s.get("outstanding_amount"), s.get("inr_per_unit")) for s in snapshots),
-            Decimal("0.00"),
-        ),
+        "awarded": _sum_inr(snapshots, "awarded_amount"),
+        "invoiced": _sum_inr(snapshots, "invoiced_amount"),
+        "to_be_invoiced": _sum_inr(snapshots, "remaining_to_invoice"),
+        "collected": _sum_inr(snapshots, "paid_amount"),
+        "outstanding": _sum_inr(snapshots, "outstanding_amount"),
         "quotes": [
             {
                 "quote_id": str(s["quote_id"]),

@@ -31,6 +31,9 @@ def test_locked_rate_does_not_assume_one_to_one():
     assert locked_inr_amount("USD", Decimal("390"), Decimal("390"), Decimal("1")) is None
     # Explicit rate above 1 is used when the stored base was not a real conversion.
     assert locked_inr_per_unit("USD", Decimal("390"), Decimal("390"), Decimal("94.05")) == Decimal("94.05")
+    assert locked_inr_per_unit("USD", Decimal("390"), Decimal("390"), Decimal("0")) is None
+    assert locked_inr_per_unit("USD", Decimal("390"), Decimal("390"), Decimal("-1")) is None
+    assert locked_inr_amount("EUR", Decimal("10"), Decimal("10"), Decimal("0")) is None
 
 
 def _customer(session) -> Customer:
@@ -140,6 +143,9 @@ def test_customer_and_project_summaries_use_locked_inr(client, auth_headers, ses
     )
     assert summary["totals"]["awarded"] == converted_awarded
     assert summary["reporting_currency"] == "INR"
+    assert summary["totals_status"] == "incomplete"
+    assert summary["incomplete_reason"] == "missing_locked_conversion_rate"
+    assert summary["excluded_unconverted_count"] >= 1
     assert str(broken_id) in {row["quote_id"] for row in summary["unconverted_quotes"]}
     assert by_id[str(usd_id)]["to_invoice_inr"] == Decimal("24215.00")
 
@@ -160,7 +166,9 @@ def test_customer_and_project_summaries_use_locked_inr(client, auth_headers, ses
     broken = session.get(Quote, UUID(broken_id))
     excluded = quote_ledger_inr(session, broken)
     assert excluded["conversion_excluded"] is True
-    assert excluded["awarded_inr"] == Decimal("0.00")
+    assert excluded["awarded_inr"] is None
+    assert excluded["outstanding_inr"] is None
+    assert excluded["totals_status"] == "incomplete"
     assert excluded["invoices"] == []
 
     inr_quote = session.get(Quote, UUID(inr_id))

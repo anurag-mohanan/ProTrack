@@ -41,7 +41,6 @@ import {
   FilterToolbar,
   FormSelect,
   KpiMetricCard,
-  ModernPageHeader,
   compactFilterFieldSx,
 } from '../components/ui/design-system';
 import { KpiStrip } from '../components/analytics/KpiStrip';
@@ -57,6 +56,7 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import { WorkforceWorkspaceHeader } from '../components/workforce/WorkforceWorkspaceHeader';
 
 const GRANULARITY_OPTIONS: { value: ResourcePlanningGranularity; label: string }[] = [
   { value: 'week', label: 'Weekly' },
@@ -239,10 +239,7 @@ export function ResourcePlanningPage() {
 
   return (
     <PageContainer>
-      <ModernPageHeader
-        title="Resource Planning"
-        subtitle="People, shifts, capacity, computers, software & licenses — connected planning"
-      />
+      <WorkforceWorkspaceHeader view="planning" />
 
       <Tabs
         value={mainTab}

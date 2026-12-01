@@ -1,4 +1,4 @@
-import { Box, Button, Chip, LinearProgress, Stack, Typography } from '@mui/material';
+import { Box, Button, Chip, LinearProgress, Stack, Tooltip, Typography } from '@mui/material';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { accessContextFromUser, userHasModule } from '../utils/permissions';
 import { aiQueryKeys, fetchExecutiveWall } from '../api/ai';
 import { fetchTeams } from '../api/lookups';
 import { RoomTeamsDialog } from '../components/planningBoard/RoomTeamsDialog';
+import { ProjectWorkspaceViewSwitch } from '../components/projects/ProjectWorkspaceViewSwitch';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { designTokens } from '../theme/designTokens';
@@ -37,30 +38,6 @@ function healthTone(health?: string | null) {
   if (health === 'red') return designTokens.health.red;
   if (health === 'yellow') return designTokens.health.yellow;
   return designTokens.health.green;
-}
-
-function humanizeStage(value?: string | null) {
-  if (!value) return '—';
-  return value
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function workersLabel(project: WallProjectCard) {
-  const names = [
-    project.designer_name,
-    project.surfacer_name,
-    ...(project.contributor_names ?? []),
-  ]
-    .map((name) => (name || '').trim())
-    .filter(Boolean);
-  const unique: string[] = [];
-  for (const name of names) {
-    if (!unique.includes(name)) unique.push(name);
-  }
-  if (unique.length === 0) return '—';
-  if (unique.length <= 2) return unique.join(' · ');
-  return `${unique.slice(0, 2).join(' · ')} +${unique.length - 2}`;
 }
 
 function useFitCount(
@@ -235,7 +212,10 @@ function CompactDeliveryList({
           }}
         >
           <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 0.5, alignItems: 'baseline' }}>
-            <Typography sx={{ fontWeight: 800, fontSize: '0.88rem', color: WALL.text }} noWrap>
+            <Typography
+              title={row.tool_number}
+              sx={{ fontWeight: 800, fontSize: '0.88rem', color: WALL.text, wordBreak: 'break-word' }}
+            >
               {row.tool_number}
             </Typography>
             <Typography sx={{ fontWeight: 700, fontSize: '0.72rem', color: WALL.muted, whiteSpace: 'nowrap' }}>
@@ -260,71 +240,95 @@ function formatHours(value: number | null | undefined) {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
-function hoursSummary(project: WallProjectCard) {
-  const quoted = Number(project.quoted_hours ?? 0);
-  const actual = Number(project.actual_hours ?? 0);
-  const variancePct = project.variance_percent;
-  const over = typeof variancePct === 'number' && variancePct > 0;
-  const under = typeof variancePct === 'number' && variancePct < 0;
-  const color = over ? '#fca5a5' : under ? '#86efac' : WALL.muted;
-  return { text: `${formatHours(actual)}/${formatHours(quoted)}h`, color };
+function milestoneLabel(project: WallProjectCard, percent: number) {
+  const completed = Number(project.completed_milestones ?? 0);
+  const total = Number(project.total_milestones ?? 0);
+  if (total > 0) return `Milestones ${completed}/${total} · ${percent}%`;
+  if (percent > 0) return `Milestones ${percent}%`;
+  return 'Milestones — no plan';
 }
 
 function ProjectRow({ project }: { project: WallProjectCard }) {
   const health = healthTone(project.health);
-  const stage = project.current_milestone || humanizeStage(project.project_stage);
-  const percent = Math.max(0, Math.min(100, Number(project.progress_percent ?? 0)));
-  const hours = hoursSummary(project);
+  const percent = Math.max(0, Math.min(100, Math.round(Number(project.progress_percent ?? 0))));
+  const quoted = formatHours(project.quoted_hours);
+  const actual = formatHours(project.actual_hours);
+  const part = (project.part_description || '').trim();
+  const customer = (project.customer_name || '').trim();
+  const designer = (project.designer_name || '').trim();
+  const surfacer = (project.surfacer_name || '').trim();
 
   return (
     <Box
       sx={{
         px: 1,
-        py: 0.5,
+        py: 0.7,
         borderRadius: 1.25,
         bgcolor: WALL.soft,
         borderLeft: `4px solid ${health.main}`,
-        minHeight: 44,
-        display: 'grid',
-        gridTemplateColumns: '54px minmax(0, 1fr) 116px 64px',
-        gap: 0.75,
-        alignItems: 'center',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 0.15,
+        minWidth: 0,
       }}
     >
-      <Typography sx={{ fontWeight: 800, color: WALL.text, fontSize: '0.95rem' }} noWrap>
-        {project.tool_number}
-      </Typography>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontWeight: 700, color: WALL.text, fontSize: '0.8rem' }} noWrap>
-          {formatDisplayValue(stage)}
-        </Typography>
-        <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap>
-          {workersLabel(project)}
-        </Typography>
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', mb: 0.3 }}>
-          <Typography sx={{ color: WALL.text, fontSize: '0.78rem', fontWeight: 800 }}>
-            {Math.round(percent)}%
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Tooltip title={project.tool_number}>
+          <Typography
+            sx={{ fontWeight: 800, color: WALL.text, fontSize: '0.95rem', lineHeight: 1.2, wordBreak: 'break-word' }}
+          >
+            {project.tool_number}
           </Typography>
-          <Typography sx={{ color: hours.color, fontSize: '0.64rem', fontWeight: 700 }} noWrap>
-            {hours.text}
+        </Tooltip>
+        <Typography sx={{ color: WALL.muted, fontWeight: 700, fontSize: '0.68rem', whiteSpace: 'nowrap' }}>
+          {project.due_date ? formatDate(project.due_date) : 'No due date'}
+        </Typography>
+      </Stack>
+      {part ? (
+        <Tooltip title={part}>
+          <Typography
+            sx={{
+              color: WALL.text,
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              lineHeight: 1.25,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+            }}
+          >
+            {part}
           </Typography>
-        </Stack>
-        <LinearProgress
-          variant="determinate"
-          value={percent}
-          sx={{
-            height: 6,
-            borderRadius: 999,
-            bgcolor: 'rgba(15, 23, 42, 0.55)',
-            '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: health.main },
-          }}
-        />
-      </Box>
-      <Typography sx={{ color: WALL.muted, fontWeight: 700, fontSize: '0.68rem', textAlign: 'right' }} noWrap>
-        {project.due_date ? formatDate(project.due_date) : '—'}
+        </Tooltip>
+      ) : null}
+      <Typography sx={{ color: WALL.text, fontSize: '0.75rem', fontWeight: 700, lineHeight: 1.3 }}>
+        {customer || 'No customer'}
       </Typography>
+      <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600, lineHeight: 1.35 }}>
+        Designer: {designer || 'Unassigned'}
+      </Typography>
+      <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600, lineHeight: 1.35 }}>
+        Surfacer: {surfacer || '—'}
+      </Typography>
+      <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, lineHeight: 1.35 }}>
+        Quoted {quoted}h · Actual {actual}h
+      </Typography>
+      <Typography sx={{ color: WALL.muted, fontSize: '0.66rem', fontWeight: 700, lineHeight: 1.3 }}>
+        {milestoneLabel(project, percent)}
+      </Typography>
+      <LinearProgress
+        variant="determinate"
+        value={percent}
+        aria-label={milestoneLabel(project, percent)}
+        sx={{
+          height: 5,
+          borderRadius: 999,
+          mt: 0.25,
+          bgcolor: 'rgba(15, 23, 42, 0.55)',
+          '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: health.main },
+        }}
+      />
     </Box>
   );
 }
@@ -584,7 +588,12 @@ export default function PlanningBoardPage() {
         overflow: 'hidden',
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: 'center', flexShrink: 0, flexWrap: 'wrap', rowGap: 0.75 }}
+      >
         <Typography sx={{ color: WALL.muted, fontWeight: 600, fontSize: '0.78rem', flex: 1 }} noWrap>
           {roomLabel} · {visibleTeams.length} team columns · synced {refreshed}
         </Typography>
@@ -602,20 +611,13 @@ export default function PlanningBoardPage() {
           />
         )}
         {canOpenProjects ? (
-          <Button
-            size="small"
-            onClick={() => navigate('/projects')}
-            sx={{
-              color: WALL.text,
-              border: `1px solid ${WALL.panelBorder}`,
-              fontWeight: 700,
-              textTransform: 'none',
-              px: 1.25,
-              '&:hover': { bgcolor: WALL.soft },
+          <ProjectWorkspaceViewSwitch
+            tone="dark"
+            value="board"
+            onChange={(next) => {
+              if (next === 'list') navigate('/projects?view=list');
             }}
-          >
-            Projects
-          </Button>
+          />
         ) : null}
         <Button
           size="small"

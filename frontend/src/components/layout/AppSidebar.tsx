@@ -28,6 +28,7 @@ import {
   getItSectionNavItems,
   getMainNavItems,
   getOperationsSectionNavItems,
+  getSalesNavItems,
   type MainNavItem,
 } from '../../utils/permissions';
 import { navItemNeedsExactMatch } from '../../utils/navActive';
@@ -45,6 +46,7 @@ export type NavSectionId =
   | 'operations'
   | 'hr'
   | 'it'
+  | 'sales'
   | 'future'
   | 'admin';
 
@@ -53,6 +55,7 @@ const DEFAULT_SECTION_STATE: Record<NavSectionId, boolean> = {
   operations: true,
   hr: true,
   it: true,
+  sales: true,
   future: false,
   admin: true,
 };
@@ -372,6 +375,7 @@ export function AppSidebar({
   const operationsItems = getOperationsSectionNavItems(ctx);
   const hrItems = getHrSectionNavItems(ctx);
   const itItems = getItSectionNavItems(ctx);
+  const salesItems = getSalesNavItems(ctx);
   const showAdministratorEntry = canAccessAdministration(ctx);
   const allNavPaths = useMemo(
     () => [
@@ -382,8 +386,9 @@ export function AppSidebar({
         splitNavPath(item.path).pathname,
         ...(item.children ?? []).map((child) => splitNavPath(child.path).pathname),
       ]),
+      ...salesItems.map((item) => item.path),
     ],
-    [visibleNavItems, operationsItems, hrItems, itItems],
+    [visibleNavItems, operationsItems, hrItems, itItems, salesItems],
   );
 
   const drawerPaperSx = {
@@ -487,6 +492,31 @@ export function AppSidebar({
                     key={item.path}
                     item={item}
                     allNavPaths={allNavPaths}
+                    onNavigate={onMobileClose}
+                  />
+                ))}
+              </List>
+            </CollapsibleNavSection>
+          </>
+        ) : null}
+
+        {salesItems.length > 0 ? (
+          <>
+            <Divider sx={{ my: 1.5, mx: 2, borderColor: 'rgba(255,255,255,0.08)' }} />
+            <CollapsibleNavSection
+              sectionId="sales"
+              title="Sales"
+              open={sectionState.sales}
+              onToggle={toggleSection}
+            >
+              <List disablePadding>
+                {salesItems.map((item) => (
+                  <NavButton
+                    key={item.path}
+                    path={item.path}
+                    label={item.label}
+                    icon={item.icon}
+                    end={navItemNeedsExactMatch(item.path, allNavPaths)}
                     onNavigate={onMobileClose}
                   />
                 ))}

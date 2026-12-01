@@ -268,7 +268,7 @@ const DEFAULT_SPECIAL_BY_ROLE: Record<string, SpecialPermissionKey[]> = {
     SPECIAL_MANAGE_RESOURCE_SHIFTS,
     SPECIAL_ASSIGN_RESOURCE_SHIFTS,
   ],
-  [ROLES.MANAGING_DIRECTOR]: [...EXECUTIVE_SPECIALS, SPECIAL_VIEW_SALES_PROFILE],
+  [ROLES.MANAGING_DIRECTOR]: [...EXECUTIVE_SPECIALS, SPECIAL_VIEW_SALES_PROFILE, SPECIAL_VIEW_SALES_CONTACTS],
   [ROLES.DIRECTOR_OF_ENGINEERING]: EXECUTIVE_SPECIALS,
   [ROLES.DIRECTOR_OF_SALES]: [
     ...EXECUTIVE_SPECIALS,
@@ -548,7 +548,6 @@ const IT_SECTION_NAV: SectionNavConfigItem[] = [
 ];
 export const FUTURE_MODULE_PLACEHOLDERS = [
   { label: 'Customer Portal', path: '/future/customer-portal' },
-  { label: 'Sales', path: '/future/sales' },
   { label: 'Procurement', path: '/future/procurement' },
   { label: 'Knowledge Base', path: '/future/knowledge-base' },
   { label: 'Document Management', path: '/future/document-management' },
@@ -1161,11 +1160,39 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
     path: item.path,
     icon: item.icon,
     label: typeof item.label === 'function' ? item.label(ctx) : item.label,
-  })).concat(
-    canViewSalesProfile(ctx) && !canAccessAdministration(ctx)
-      ? [{ module: MODULE_DASHBOARD, path: '/customers', icon: BusinessRoundedIcon, label: 'Customers' }]
-      : [],
-  );
+  }));
+}
+
+/** Sidebar entries for the implemented sales pages. Visibility uses existing sales permissions. */
+export function getSalesNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
+  const ctx = toAccessContext(roleNameOrContext);
+  if (!canViewSalesProfile(ctx)) return [];
+  const items: MainNavItem[] = [
+    { module: MODULE_DASHBOARD, path: '/customers', icon: BusinessRoundedIcon, label: 'Accounts' },
+  ];
+  if (canViewSalesContacts(ctx)) {
+    items.push({
+      module: MODULE_DASHBOARD,
+      path: '/sales/contacts',
+      icon: GroupsRoundedIcon,
+      label: 'Contacts',
+    });
+  }
+  if (canViewSalesPortfolio(ctx)) {
+    items.push({
+      module: MODULE_DASHBOARD,
+      path: '/sales/portfolio',
+      icon: AccountTreeRoundedIcon,
+      label: 'Portfolio',
+    });
+  }
+  items.push({
+    module: MODULE_DASHBOARD,
+    path: '/sales/work-queue',
+    icon: FactCheckRoundedIcon,
+    label: 'Work queue',
+  });
+  return items;
 }
 
 function buildSectionNavItems(

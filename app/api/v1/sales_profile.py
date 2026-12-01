@@ -13,9 +13,12 @@ from app.core.access_control import (
     SPECIAL_ASSIGN_SALES_OWNER,
     SPECIAL_CHANGE_SALES_ACCOUNT_TYPE,
     SPECIAL_CHANGE_SALES_PRIORITY,
+    SPECIAL_CHANGE_SALES_QUALIFICATION,
     SPECIAL_CHANGE_SALES_RELATIONSHIP_STATUS,
+    SPECIAL_CHANGE_SALES_RESEARCH,
     SPECIAL_CONFIGURE_SALES_LOOKUPS,
     SPECIAL_CREATE_SALES_PROFILE,
+    SPECIAL_EDIT_SALES_INTELLIGENCE,
     SPECIAL_EDIT_SALES_PROFILE,
     SPECIAL_VIEW_SALES_PROFILE,
 )
@@ -43,6 +46,14 @@ _FIELD_SPECIAL = {
     "priority_id": SPECIAL_CHANGE_SALES_PRIORITY,
     "owner_user_id": SPECIAL_ASSIGN_SALES_OWNER,
     "notes": SPECIAL_EDIT_SALES_PROFILE,
+    "qualification_status_id": SPECIAL_CHANGE_SALES_QUALIFICATION,
+    "research_status_id": SPECIAL_CHANGE_SALES_RESEARCH,
+    "target_market": SPECIAL_EDIT_SALES_INTELLIGENCE,
+    "capabilities": SPECIAL_EDIT_SALES_INTELLIGENCE,
+    "areas_of_interest": SPECIAL_EDIT_SALES_INTELLIGENCE,
+    "competitor_notes": SPECIAL_EDIT_SALES_INTELLIGENCE,
+    "last_researched_on": SPECIAL_EDIT_SALES_INTELLIGENCE,
+    "next_review_on": SPECIAL_EDIT_SALES_INTELLIGENCE,
 }
 
 
@@ -87,6 +98,8 @@ def get_lookups(
         account_types=rows["account-types"],
         relationship_statuses=rows["relationship-statuses"],
         priorities=rows["priorities"],
+        qualification_statuses=rows["qualification-statuses"],
+        research_statuses=rows["research-statuses"],
     )
 
 

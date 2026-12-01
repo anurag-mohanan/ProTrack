@@ -39,6 +39,16 @@ class CustomerFilters(BaseModel):
     sales_relationship_status_id: UUID | None = None
     sales_owner_user_id: UUID | None = None
     sales_priority_id: UUID | None = None
+    sales_qualification: str | None = None
+    sales_research: str | None = None
+    sales_potential: str | None = None
+    sales_owner_scope: str | None = None
+    follow_up: str | None = None
+    sales_sort: str | None = None
+    country: str | None = None
+    parent_customer_id: UUID | None = None
+    import_batch_id: UUID | None = None
+    data_quality: str | None = None
 
 
 class ContactFilters(BaseModel):

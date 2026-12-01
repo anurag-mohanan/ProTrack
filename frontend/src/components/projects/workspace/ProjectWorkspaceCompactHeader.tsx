@@ -18,9 +18,9 @@ export function ProjectWorkspaceCompactHeader({ project }: ProjectWorkspaceCompa
         position: 'sticky',
         top: APP_TOP_BAR_OFFSET,
         zIndex: 3,
-        mb: 1.5,
-        px: 1.5,
-        py: 1,
+        mb: 0.75,
+        px: 1.25,
+        py: 0.6,
         borderRadius: 2,
         border: 1,
         borderColor: 'divider',
@@ -39,7 +39,7 @@ export function ProjectWorkspaceCompactHeader({ project }: ProjectWorkspaceCompa
         <Box sx={{ minWidth: 0 }}>
           <Typography
             sx={{
-              fontSize: 22,
+              fontSize: 16,
               fontWeight: 800,
               lineHeight: 1.1,
               color: designTokens.semantic.primary,

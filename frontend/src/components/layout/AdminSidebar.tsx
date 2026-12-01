@@ -15,7 +15,7 @@ import { NavLink } from 'react-router-dom';
 import { LogoHomeLink } from '../branding/LogoHomeLink';
 import { getAdminWorkspaceNav } from '../../config/adminNavigation';
 import { useAuth } from '../../context/AuthContext';
-import { accessContextFromUser } from '../../utils/permissions';
+import { accessContextFromUser, getSalesNavItems } from '../../utils/permissions';
 import { navItemNeedsExactMatch } from '../../utils/navActive';
 import { NAV_COMPACT_BREAKPOINT } from '../../hooks/useResponsiveShell';
 import { designTokens } from '../../theme/designTokens';
@@ -85,8 +85,10 @@ interface AdminSidebarProps {
 
 export function AdminSidebar({ mobileOpen = false, onMobileClose }: AdminSidebarProps) {
   const { user } = useAuth();
-  const workspaceNav = getAdminWorkspaceNav(accessContextFromUser(user));
-  const workspacePaths = workspaceNav.map((item) => item.path);
+  const access = accessContextFromUser(user);
+  const workspaceNav = getAdminWorkspaceNav(access);
+  const salesNav = getSalesNavItems(access);
+  const workspacePaths = [...workspaceNav.map((item) => item.path), ...salesNav.map((item) => item.path)];
 
   const drawerPaperSx = {
     width: ADMIN_DRAWER_WIDTH,
@@ -124,6 +126,29 @@ export function AdminSidebar({ mobileOpen = false, onMobileClose }: AdminSidebar
             />
           ))}
         </List>
+
+        {salesNav.length > 0 ? (
+          <>
+            <Divider sx={{ my: 2, borderColor: 'rgba(148,163,184,0.16)' }} />
+            <Box sx={{ px: 2, py: 0.5 }}>
+              <Typography variant="overline" sx={{ color: 'prosohm.sidebarTextMuted' }}>
+                Sales
+              </Typography>
+            </Box>
+            <List disablePadding>
+              {salesNav.map((item) => (
+                <NavButton
+                  key={item.path}
+                  path={item.path}
+                  label={item.label}
+                  icon={item.icon}
+                  end={navItemNeedsExactMatch(item.path, workspacePaths)}
+                  onNavigate={onMobileClose}
+                />
+              ))}
+            </List>
+          </>
+        ) : null}
 
         <Divider sx={{ my: 2, borderColor: 'rgba(148,163,184,0.16)' }} />
 

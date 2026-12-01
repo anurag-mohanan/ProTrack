@@ -23,7 +23,7 @@ export function SalesAccountContacts({ customerId, canCreate }: { customerId: st
     <ContentCard>
       <Stack direction="row" sx={{ mb: 1, justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="h6">Contacts ({contacts.data?.length ?? 0})</Typography>
-        <Button component={RouterLink} to={`/admin/sales-contacts?customer_id=${customerId}`} size="small">Open contact list</Button>
+        <Button component={RouterLink} to={`/sales/contacts?customer_id=${customerId}`} size="small">Open contact list</Button>
       </Stack>
       <Table size="small">
         <TableHead>
@@ -43,7 +43,7 @@ export function SalesAccountContacts({ customerId, canCreate }: { customerId: st
         <TableBody>
           {(contacts.data ?? []).map((row) => (
             <TableRow key={row.id}>
-              <TableCell><Button component={RouterLink} to={`/admin/sales-contacts?contact=${row.id}`} size="small">{row.full_name}</Button></TableCell>
+              <TableCell><Button component={RouterLink} to={`/sales/contacts?contact=${row.id}`} size="small">{row.full_name}</Button></TableCell>
               <TableCell>{row.job_title}</TableCell>
               <TableCell>{row.roles.map((role) => role.name).join(', ')}</TableCell>
               <TableCell>{row.influence_name}</TableCell>

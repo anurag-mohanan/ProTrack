@@ -63,23 +63,35 @@ _FILTER_KEYS = {
 }
 
 
-def list_views(db: Session, user: User) -> dict:
-    rows = db.scalars(
-        select(SalesSavedView)
-        .where((SalesSavedView.owner_user_id == user.id) | (SalesSavedView.visibility == "shared"))
-        .order_by(SalesSavedView.name)
-    ).all()
-    return {"presets": list(PRESETS), "views": [_view_payload(row) for row in rows]}
+def list_views(db: Session, user: User, surface: str = "accounts") -> dict:
+    stmt = select(SalesSavedView).where((SalesSavedView.owner_user_id == user.id) | (SalesSavedView.visibility == "shared"))
+    if surface == "work_queue":
+        stmt = stmt.where(SalesSavedView.surface == "work_queue")
+        presets = []
+    else:
+        stmt = stmt.where(SalesSavedView.surface != "work_queue")
+        presets = list(PRESETS)
+    rows = db.scalars(stmt.order_by(SalesSavedView.name)).all()
+    return {"presets": presets, "views": [_view_payload(row) for row in rows]}
 
 
 def create_view(db: Session, user: User, data: dict) -> dict:
     shared = bool(data.get("shared"))
+    surface = str(data.get("surface") or "accounts")[:20]
+    filters = data.get("filters") or {}
+    if surface == "work_queue":
+        allowed = {"queue", "customer_id", "contact_id", "country", "qualification", "potential", "role_id", "relationship", "owner_user_id", "priority"}
+        filters = {key: value for key, value in filters.items() if key in allowed and value not in (None, "")}
+    else:
+        filters = _clean_filters(filters)
+        surface = "accounts"
     row = SalesSavedView(
         name=_name(data.get("name")),
         description=(data.get("description") or "").strip() or None,
-        filters_json=json.dumps(_clean_filters(data.get("filters") or {})),
+        filters_json=json.dumps(filters),
         sort=str(data.get("sort") or "")[:40],
         visibility="shared" if shared else "personal",
+        surface=surface,
         owner_user_id=user.id,
     )
     _reject_duplicate(db, row)
@@ -127,6 +139,7 @@ def duplicate_view(db: Session, user: User, view_id: uuid.UUID) -> dict:
             "filters": json.loads(source.filters_json or "{}"),
             "sort": source.sort,
             "shared": False,
+            "surface": source.surface,
         },
     )
 

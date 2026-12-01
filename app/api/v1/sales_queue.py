@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.auth_deps import get_current_user
@@ -52,9 +52,13 @@ def _raise(exc: ProTrackValidationError) -> None:
 
 
 @router.get("/views", response_model=SalesViewList)
-def get_views(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_views(
+    surface: str = Query("accounts"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     _require(db, current_user, SPECIAL_VIEW_SALES_PROFILE)
-    return queues.list_views(db, current_user)
+    return queues.list_views(db, current_user, surface=surface)
 
 
 @router.post("/views", response_model=SalesViewRead, status_code=status.HTTP_201_CREATED)

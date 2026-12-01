@@ -6,7 +6,7 @@ import re
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import ProTrackValidationError
@@ -14,9 +14,12 @@ from app.models.enums import ActivityAction, EntityType, UserType
 from app.models.models import Customer, User
 from app.models.sales import (
     CustomerSalesProfile,
+    SalesAccountActivity,
     SalesAccountType,
     SalesPriority,
+    SalesQualificationStatus,
     SalesRelationshipStatus,
+    SalesResearchStatus,
 )
 from app.services.activity_service import log_activity
 
@@ -24,6 +27,8 @@ LOOKUP_MODELS = {
     "account-types": SalesAccountType,
     "relationship-statuses": SalesRelationshipStatus,
     "priorities": SalesPriority,
+    "qualification-statuses": SalesQualificationStatus,
+    "research-statuses": SalesResearchStatus,
 }
 
 ACCOUNT_TYPE_SEED = (
@@ -44,10 +49,29 @@ RELATIONSHIP_SEED = (
     ("former", "Former Relationship"),
 )
 PRIORITY_SEED = (
+    ("not_assessed", "Not Assessed"),
     ("low", "Low"),
+    ("medium", "Medium"),
     ("normal", "Normal"),
     ("high", "High"),
     ("strategic", "Strategic"),
+)
+QUALIFICATION_SEED = (
+    ("not_reviewed", "Not Reviewed"),
+    ("researching", "Researching"),
+    ("qualified", "Qualified"),
+    ("high_potential", "High Potential"),
+    ("potential", "Potential"),
+    ("low_potential", "Low Potential"),
+    ("not_relevant", "Not Relevant"),
+    ("existing_customer", "Existing Customer"),
+    ("on_hold", "On Hold"),
+)
+RESEARCH_SEED = (
+    ("not_started", "Not Started"),
+    ("in_progress", "In Progress"),
+    ("completed", "Research Completed"),
+    ("needs_review", "Needs Review"),
 )
 
 
@@ -57,6 +81,8 @@ def ensure_sales_lookups(db: Session) -> int:
     created += _seed(db, SalesAccountType, ACCOUNT_TYPE_SEED)
     created += _seed(db, SalesRelationshipStatus, RELATIONSHIP_SEED)
     created += _seed(db, SalesPriority, PRIORITY_SEED)
+    created += _seed(db, SalesQualificationStatus, QUALIFICATION_SEED)
+    created += _seed(db, SalesResearchStatus, RESEARCH_SEED)
     if created:
         db.flush()
     return created
@@ -141,6 +167,8 @@ def get_state(db: Session, customer_id: uuid.UUID) -> tuple[Customer, CustomerSa
             selectinload(CustomerSalesProfile.account_type),
             selectinload(CustomerSalesProfile.relationship_status),
             selectinload(CustomerSalesProfile.priority),
+            selectinload(CustomerSalesProfile.qualification_status),
+            selectinload(CustomerSalesProfile.research_status),
             selectinload(CustomerSalesProfile.owner),
         )
     )
@@ -157,12 +185,16 @@ def summaries(db: Session, customer_ids: list[uuid.UUID]) -> list[dict]:
             selectinload(CustomerSalesProfile.account_type),
             selectinload(CustomerSalesProfile.relationship_status),
             selectinload(CustomerSalesProfile.priority),
+            selectinload(CustomerSalesProfile.qualification_status),
+            selectinload(CustomerSalesProfile.research_status),
             selectinload(CustomerSalesProfile.owner),
         )
     ).all()
     by_id = {row.customer_id: row for row in rows}
+    activity = _activity_marks(db, customer_ids)
     result = []
     for customer_id in customer_ids:
+        marks = activity.get(customer_id, {})
         profile = by_id.get(customer_id)
         if profile is None:
             result.append(
@@ -170,6 +202,11 @@ def summaries(db: Session, customer_ids: list[uuid.UUID]) -> list[dict]:
                     "customer_id": customer_id,
                     "has_profile": False,
                     "profile_status": "not_created",
+                    "qualification_name": "Not Reviewed",
+                    "research_name": "Not Started",
+                    "potential_name": "Not Assessed",
+                    "last_activity_on": marks.get("last_activity_on"),
+                    "next_follow_up_on": marks.get("next_follow_up_on"),
                 }
             )
             continue
@@ -182,7 +219,12 @@ def summaries(db: Session, customer_ids: list[uuid.UUID]) -> list[dict]:
                 "account_type_name": snap["account_type"],
                 "relationship_status_name": snap["relationship_status"],
                 "priority_name": snap["priority"],
+                "potential_name": snap["priority"] or "Not Assessed",
+                "qualification_name": snap["qualification"] or "Not Reviewed",
+                "research_name": snap["research"] or "Not Started",
                 "owner_name": snap["owner"],
+                "last_activity_on": marks.get("last_activity_on"),
+                "next_follow_up_on": marks.get("next_follow_up_on"),
             }
         )
     return result
@@ -213,14 +255,10 @@ def create_profile(db: Session, customer_id: uuid.UUID, data: dict, user: User) 
     _validate_values(db, data)
     profile = CustomerSalesProfile(
         customer_id=customer_id,
-        account_type_id=data.get("account_type_id"),
-        relationship_status_id=data.get("relationship_status_id"),
-        priority_id=data.get("priority_id"),
-        owner_user_id=data.get("owner_user_id"),
-        notes=data.get("notes"),
         created_by_id=user.id,
         updated_by_id=user.id,
     )
+    _apply_profile_fields(profile, data)
     db.add(profile)
     db.flush()
     db.refresh(profile)
@@ -249,20 +287,11 @@ def update_profile(db: Session, customer_id: uuid.UUID, changes: dict, user: Use
     _load_names(db, profile)
     before = _profile_snapshot(profile)
     _validate_values(db, changes)
-    if "account_type_id" in changes:
-        profile.account_type_id = changes["account_type_id"]
-    if "relationship_status_id" in changes:
-        profile.relationship_status_id = changes["relationship_status_id"]
-    if "priority_id" in changes:
-        profile.priority_id = changes["priority_id"]
-    if "owner_user_id" in changes:
-        profile.owner_user_id = changes["owner_user_id"]
-    if "notes" in changes:
-        profile.notes = changes["notes"]
+    _apply_profile_fields(profile, changes)
     profile.updated_by_id = user.id
     db.add(profile)
     db.flush()
-    db.expire(profile, ["account_type", "relationship_status", "priority", "owner"])
+    db.expire(profile, ["account_type", "relationship_status", "priority", "qualification_status", "research_status", "owner"])
     _load_names(db, profile)
     after = _profile_snapshot(profile)
     diff = _diff(before, after)
@@ -308,6 +337,17 @@ def profile_payload(customer: Customer, profile: CustomerSalesProfile | None) ->
         "owner_user_id": profile.owner_user_id,
         "owner_name": snap["owner"],
         "notes": profile.notes,
+        "qualification_status_id": profile.qualification_status_id,
+        "qualification_name": snap["qualification"] or "Not Reviewed",
+        "research_status_id": profile.research_status_id,
+        "research_name": snap["research"] or "Not Started",
+        "potential_name": snap["priority"] or "Not Assessed",
+        "target_market": profile.target_market,
+        "capabilities": profile.capabilities,
+        "areas_of_interest": profile.areas_of_interest,
+        "competitor_notes": profile.competitor_notes,
+        "last_researched_on": profile.last_researched_on,
+        "next_review_on": profile.next_review_on,
         "profile_status": "created",
         "created_at": profile.created_at,
         "updated_at": profile.updated_at,
@@ -322,6 +362,10 @@ def _validate_values(db: Session, data: dict) -> None:
         _require_active(db, SalesRelationshipStatus, data["relationship_status_id"], "Relationship status")
     if "priority_id" in data and data["priority_id"] is not None:
         _require_active(db, SalesPriority, data["priority_id"], "Priority")
+    if "qualification_status_id" in data and data["qualification_status_id"] is not None:
+        _require_active(db, SalesQualificationStatus, data["qualification_status_id"], "Qualification")
+    if "research_status_id" in data and data["research_status_id"] is not None:
+        _require_active(db, SalesResearchStatus, data["research_status_id"], "Research status")
     if "owner_user_id" in data and data["owner_user_id"] is not None:
         owner = db.get(User, data["owner_user_id"])
         if owner is None:
@@ -366,6 +410,10 @@ def _load_names(db: Session, profile: CustomerSalesProfile) -> None:
         profile.relationship_status = db.get(SalesRelationshipStatus, profile.relationship_status_id)
     if profile.priority_id and profile.priority is None:
         profile.priority = db.get(SalesPriority, profile.priority_id)
+    if profile.qualification_status_id and profile.qualification_status is None:
+        profile.qualification_status = db.get(SalesQualificationStatus, profile.qualification_status_id)
+    if profile.research_status_id and profile.research_status is None:
+        profile.research_status = db.get(SalesResearchStatus, profile.research_status_id)
     if profile.owner_user_id and profile.owner is None:
         profile.owner = db.get(User, profile.owner_user_id)
 
@@ -375,6 +423,8 @@ def _profile_names(profile: CustomerSalesProfile) -> dict:
         "account_type": profile.account_type.name if profile.account_type else None,
         "relationship_status": profile.relationship_status.name if profile.relationship_status else None,
         "priority": profile.priority.name if profile.priority else None,
+        "qualification": profile.qualification_status.name if profile.qualification_status else None,
+        "research": profile.research_status.name if profile.research_status else None,
         "owner": _person_name(profile.owner),
     }
 
@@ -388,9 +438,17 @@ def _profile_snapshot(profile: CustomerSalesProfile) -> dict:
         "relationship_status": names["relationship_status"],
         "priority_id": str(profile.priority_id) if profile.priority_id else None,
         "priority": names["priority"],
+        "qualification": names["qualification"],
+        "research": names["research"],
         "owner_user_id": str(profile.owner_user_id) if profile.owner_user_id else None,
         "owner": names["owner"],
         "notes": profile.notes,
+        "target_market": profile.target_market,
+        "capabilities": profile.capabilities,
+        "areas_of_interest": profile.areas_of_interest,
+        "competitor_notes": profile.competitor_notes,
+        "last_researched_on": profile.last_researched_on.isoformat() if profile.last_researched_on else None,
+        "next_review_on": profile.next_review_on.isoformat() if profile.next_review_on else None,
     }
 
 
@@ -400,13 +458,70 @@ def _diff(before: dict, after: dict) -> list[dict]:
         ("relationship_status", "Relationship status"),
         ("owner", "Sales owner"),
         ("priority", "Priority"),
+        ("qualification", "Qualification"),
+        ("research", "Research status"),
         ("notes", "Sales notes"),
+        ("target_market", "Target market"),
+        ("capabilities", "Capabilities"),
+        ("areas_of_interest", "Areas of interest"),
+        ("competitor_notes", "Competitor information"),
+        ("last_researched_on", "Last researched"),
+        ("next_review_on", "Next review"),
     )
     changes = []
     for key, label in fields:
         if before.get(key) != after.get(key):
             changes.append({"field": key, "label": label, "previous": before.get(key), "new": after.get(key)})
     return changes
+
+
+def _apply_profile_fields(profile: CustomerSalesProfile, data: dict) -> None:
+    fields = (
+        "account_type_id",
+        "relationship_status_id",
+        "priority_id",
+        "owner_user_id",
+        "notes",
+        "qualification_status_id",
+        "research_status_id",
+        "target_market",
+        "capabilities",
+        "areas_of_interest",
+        "competitor_notes",
+        "last_researched_on",
+        "next_review_on",
+    )
+    for field in fields:
+        if field in data:
+            setattr(profile, field, data[field])
+
+
+def _activity_marks(db: Session, customer_ids: list[uuid.UUID]) -> dict:
+    if not customer_ids:
+        return {}
+    open_follow = case(
+        (
+            and_(
+                SalesAccountActivity.completed_at.is_(None),
+                SalesAccountActivity.follow_up_on.is_not(None),
+            ),
+            SalesAccountActivity.follow_up_on,
+        ),
+        else_=None,
+    )
+    rows = db.execute(
+        select(
+            SalesAccountActivity.customer_id,
+            func.max(SalesAccountActivity.activity_on),
+            func.min(open_follow),
+        )
+        .where(SalesAccountActivity.customer_id.in_(customer_ids))
+        .group_by(SalesAccountActivity.customer_id)
+    ).all()
+    return {
+        customer_id: {"last_activity_on": last_on, "next_follow_up_on": follow_on}
+        for customer_id, last_on, follow_on in rows
+    }
 
 
 def _lookup_snapshot(row) -> dict:

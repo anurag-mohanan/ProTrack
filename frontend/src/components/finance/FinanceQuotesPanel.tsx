@@ -264,6 +264,7 @@ export function FinanceQuotesPanel({ teamId }: { teamId: string }) {
       payment_pending?: number;
     };
     receivables?: Record<string, number | string>;
+    unconverted_quote_count?: number;
   };
 
   const customerSummaryQuery = useQuery({

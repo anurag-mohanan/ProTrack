@@ -30,6 +30,8 @@ class TokenPayload(BaseModel):
     impersonator_id: UUID | None = None
     token_version: int = 0
     issued_at: datetime | None = None
+    # Present on tokens issued after tenant binding. Older tokens omit it.
+    tenant_id: UUID | None = None
 
 
 class CurrentUserRead(BaseModel):

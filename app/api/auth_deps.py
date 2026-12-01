@@ -41,10 +41,12 @@ def get_current_user(
 
     identities = lookup_identities(db, user_id=user_id)
     if identities is not None:
-        if len(identities) != 1:
-            raise credentials_exception
-        tenant_id = identities[0][1]
-        if payload.tenant_id is not None and payload.tenant_id != tenant_id:
+        from app.db.auth_lookup import bind_tenant_from_identity
+
+        tenant_id = bind_tenant_from_identity(
+            db, identities, token_tenant_id=payload.tenant_id
+        )
+        if tenant_id is None:
             raise credentials_exception
         header_tenant = (request.headers.get("x-tenant-id") or "").strip()
         if header_tenant:
@@ -60,11 +62,7 @@ def get_current_user(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="The signed-in user does not belong to the requested tenant.",
                 )
-        set_tenant_id(tenant_id)
-        from app.db.pg_rls import sync_session_rls
-
-        sync_session_rls(db)
-        user = db.get(User, identities[0][0])
+        user = db.get(User, identities[0])
     else:
         with without_tenant_filter():
             user = db.get(User, user_id)

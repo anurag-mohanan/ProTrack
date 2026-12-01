@@ -47,9 +47,9 @@ function MiniStat({
       }}
       sx={{
         flex: '1 1 0',
-        minWidth: 104,
-        px: 1,
-        py: 0.65,
+        minWidth: 88,
+        px: 0.85,
+        py: 0.4,
         borderRadius: 1.25,
         border: '1px solid',
         borderColor: selected ? 'primary.main' : 'divider',
@@ -63,8 +63,8 @@ function MiniStat({
     >
       <Box
         sx={{
-          width: 26,
-          height: 26,
+          width: 18,
+          height: 18,
           borderRadius: 1,
           display: 'grid',
           placeItems: 'center',
@@ -73,7 +73,7 @@ function MiniStat({
           flexShrink: 0,
         }}
       >
-        <Icon sx={{ fontSize: 16 }} />
+        <Icon sx={{ fontSize: 13 }} />
       </Box>
       <Box sx={{ minWidth: 0 }}>
         <Typography
@@ -89,7 +89,7 @@ function MiniStat({
         >
           {title}
         </Typography>
-        <Typography sx={{ fontWeight: 800, fontSize: '1rem', lineHeight: 1.15 }} noWrap>
+        <Typography sx={{ fontWeight: 800, fontSize: '0.9rem', lineHeight: 1.1 }} noWrap>
           {value}
         </Typography>
       </Box>

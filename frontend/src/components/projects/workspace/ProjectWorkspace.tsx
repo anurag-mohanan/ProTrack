@@ -273,7 +273,7 @@ export function ProjectWorkspace({ projectId }: ProjectWorkspaceProps) {
       </Box>
 
       {tab === 'overview' ? (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           <ProjectWorkorderDetailsPanel project={project} canEdit={canEditMilestones} />
           <ProjectEngineeringMetricsPanel projectId={projectId} />
           <Box>

@@ -385,5 +385,14 @@
 "cpu_percent": 3.7,
 "memory_mb": 1026.4,
 "disk_percent": 0.0
+},
+{
+"recorded_at": "2026-11-27T12:31:11.159294+00:00",
+"overall_status": "warning",
+"response_time_ms": 68,
+"error_count": 0,
+"cpu_percent": 21.4,
+"memory_mb": 1284.2,
+"disk_percent": 0.0
 }
 ]

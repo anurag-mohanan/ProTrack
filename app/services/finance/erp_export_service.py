@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models.finance import Expense, Quote, QuoteRevision
 from app.models.models import Customer, Team
+from app.services.finance.fx_service import locked_inr_amount
 
 
 def build_erp_journal_csv(
@@ -56,10 +57,11 @@ def build_erp_journal_csv(
             .limit(1)
         )
         amount = revision.quoted_revenue if revision else Decimal("0")
-        amount_inr = (
-            revision.base_quoted_revenue_inr
-            if revision and revision.base_quoted_revenue_inr is not None
-            else amount
+        amount_inr = locked_inr_amount(
+            quote.currency_code,
+            amount,
+            revision.base_quoted_revenue_inr if revision else None,
+            revision.fx_rate if revision else None,
         )
         writer.writerow(
             [
@@ -94,7 +96,15 @@ def build_erp_journal_csv(
                 getattr(team, "business_unit", None) or "",
                 expense.currency_code or "INR",
                 str(expense.amount or 0),
-                str(expense.base_amount_inr or expense.amount or 0),
+                str(
+                    locked_inr_amount(
+                        expense.currency_code,
+                        expense.amount,
+                        expense.base_amount_inr,
+                        expense.fx_rate,
+                    )
+                    or ""
+                ),
                 expense.description or expense.name,
             ]
         )

@@ -210,7 +210,7 @@ export function CustomerTimesheetPackPanel({
           <Stack spacing={1.5}>
             <Typography variant="body2" color="text.secondary">
               Select customer, period (week or month), and team if you lead more than one. Click
-              Generate to preview. Totals include draft, submitted, and approved hours.
+              Generate to preview. Totals include approved hours for this customer only.
             </Typography>
             {controls}
             {!canExport ? (
@@ -225,7 +225,7 @@ export function CustomerTimesheetPackPanel({
             <Typography variant="h6">Customer Timesheet Pack</Typography>
             <Typography variant="body2" color="text.secondary">
               Prosohm-style weekly or monthly timesheet for one customer. Click Generate to preview,
-              then Download Excel. Includes draft, submitted, and approved hours — productive vs NP,
+              then Download Excel. Approved hours on this customer's projects only — productive vs NP,
               utilization, and tool rollup.
             </Typography>
             {controls}

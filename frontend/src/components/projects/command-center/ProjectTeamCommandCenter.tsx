@@ -78,7 +78,7 @@ function TeamPanel({
   return (
     <Box
       sx={{
-        mb: 2,
+        mb: 1,
         borderRadius: `${designTokens.radius.md}px`,
         border: '1px solid',
         borderColor: 'divider',
@@ -97,8 +97,8 @@ function TeamPanel({
           display: 'flex',
           alignItems: 'flex-start',
           gap: 1,
-          px: 1.5,
-          py: 1.1,
+          px: 1.25,
+          py: 0.6,
           m: 0,
           border: 0,
           cursor: 'pointer',
@@ -111,7 +111,7 @@ function TeamPanel({
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography
             variant="subtitle1"
-            sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.25 }}
+            sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2, fontSize: '0.95rem' }}
           >
             {section.teamName}
           </Typography>

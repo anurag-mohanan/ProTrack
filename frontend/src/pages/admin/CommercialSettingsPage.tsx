@@ -344,9 +344,8 @@ export default function CommercialSettingsPage() {
           Tenants registry
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Add external tenants here (design partners / customers). Switch request context with
-          the <code>X-Tenant-Id</code> header when calling APIs for that tenant. Prosohm remains
-          the default when no header is set.
+          Add external tenants here (design partners / customers). API calls use the
+          signed-in user's company. Changing <code>X-Tenant-Id</code> does not select another company.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mb: 1.5 }}>
           <TextField

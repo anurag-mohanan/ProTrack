@@ -38,6 +38,8 @@ import {
   canViewResourcePlanning,
   canViewWorkload,
   canViewOrganizationChart,
+  canViewSalesContacts,
+  canViewSalesPortfolio,
   canViewSalesProfile,
   canAccessAdministration,
   ROLES,
@@ -319,6 +321,20 @@ function CustomerWorkspaceRoute() {
   );
 }
 
+function SalesPageRoute({
+  allow,
+  children,
+}: {
+  allow: (access: ReturnType<typeof accessContextFromUser>) => boolean;
+  children: ReactNode;
+}) {
+  const { user } = useAuth();
+  if (!allow(accessContextFromUser(user))) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <Suspense fallback={<LoadingState message="Loading sales…" />}>{children}</Suspense>;
+}
+
 function LazyAdminPage({ children }: { children: ReactNode }) {
   return (
     <LazyAdmin>
@@ -355,6 +371,30 @@ export default function App() {
                     <Route element={<MainLayout />}>
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/customers" element={<CustomerWorkspaceRoute />} />
+                    <Route
+                      path="/sales/contacts"
+                      element={
+                        <SalesPageRoute allow={canViewSalesContacts}>
+                          <SalesContactsPage />
+                        </SalesPageRoute>
+                      }
+                    />
+                    <Route
+                      path="/sales/portfolio"
+                      element={
+                        <SalesPageRoute allow={canViewSalesPortfolio}>
+                          <SalesPortfolioPage />
+                        </SalesPageRoute>
+                      }
+                    />
+                    <Route
+                      path="/sales/work-queue"
+                      element={
+                        <SalesPageRoute allow={canViewSalesProfile}>
+                          <SalesWorkQueuePage />
+                        </SalesPageRoute>
+                      }
+                    />
                     <Route element={<ModuleRoute module={MODULE_ARCHIVED_PROJECTS} redirectTo="/projects" />}>
                       <Route path="/projects/archived" element={<ArchivedProjectsPage />} />
                     </Route>

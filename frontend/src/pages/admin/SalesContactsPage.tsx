@@ -255,7 +255,7 @@ export default function SalesContactsPage() {
               <TableRow key={row.id} hover>
                 <TableCell><input type="checkbox" checked={selected.includes(row.id)} onChange={() => setSelected((current) => current.includes(row.id) ? current.filter((id) => id !== row.id) : [...current, row.id])} /></TableCell>
                 <TableCell><Button size="small" onClick={() => setDetailId(row.id)}>{row.full_name}</Button></TableCell>
-                <TableCell><Button component={RouterLink} to={`/admin/customers?customer=${row.customer_id}`} size="small">{row.account_code} {row.account_name}</Button></TableCell>
+                <TableCell><Button component={RouterLink} to={`/customers?customer=${row.customer_id}`} size="small">{row.account_code} {row.account_name}</Button></TableCell>
                 <TableCell>{row.job_title}</TableCell>
                 <TableCell>{row.roles.map((role) => role.name).join(', ')}</TableCell>
                 <TableCell>{row.influence_name}</TableCell>
@@ -346,7 +346,7 @@ export default function SalesContactsPage() {
               <Typography>Account qualification: {detail.data.account_qualification || 'Not reviewed'}</Typography>
               <Typography>Account potential: {detail.data.account_potential || 'Not assessed'}</Typography>
               <Typography>Account owner: {detail.data.account_owner_name || 'Unassigned'}</Typography>
-              <Button component={RouterLink} to={`/admin/customers?customer=${detail.data.customer_id}`}>Open account</Button>
+              <Button component={RouterLink} to={`/customers?customer=${detail.data.customer_id}`}>Open account</Button>
               {canEdit ? <Button onClick={() => editRow(detail.data!)}>Edit</Button> : null}
               <Typography variant="subtitle2">Notes</Typography>
               {detail.data.notes.map((item) => <Typography key={item.id}>{item.author_name}: {item.body}</Typography>)}

@@ -40,7 +40,14 @@ const ROUTE_LABELS: Record<string, string> = {
   '/admin/system': 'System',
   '/admin/users': 'Users',
   '/admin/deleted-users': 'Deleted Users',
+  '/customers': 'Accounts',
+  '/sales/contacts': 'Sales contacts',
+  '/sales/portfolio': 'Sales portfolios',
+  '/sales/work-queue': 'Sales work queue',
   '/admin/customers': 'Customers',
+  '/admin/sales-portfolio': 'Sales portfolios',
+  '/admin/sales-contacts': 'Sales contacts',
+  '/admin/sales-work-queue': 'Sales work queue',
   '/admin/sales-import': 'Sales import preparation',
   '/admin/sales-exceptions': 'Sales exceptions',
   '/admin/contacts': 'Contacts',
@@ -107,6 +114,12 @@ function resolveBreadcrumbs(pathname: string, projectLabel?: string | null): Bre
     if (pathname.startsWith('/admin/')) {
       return [
         { label: 'System Administration', to: '/admin/dashboard' },
+        { label: ROUTE_LABELS[pathname] },
+      ];
+    }
+    if (pathname.startsWith('/sales/')) {
+      return [
+        { label: 'Accounts', to: '/customers' },
         { label: ROUTE_LABELS[pathname] },
       ];
     }

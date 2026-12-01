@@ -20,7 +20,7 @@ def resolve_user_for_oidc(
     the request tenant. More than one match is rejected.
     """
     from app.core.request_context import set_tenant_id
-    from app.db.auth_lookup import lookup_identities
+    from app.db.auth_lookup import bind_tenant_from_identity, lookup_identities
     from app.db.tenant_filter import without_tenant_filter
 
     identities = lookup_identities(db, subject=subject)
@@ -32,11 +32,9 @@ def resolve_user_for_oidc(
     else:
         matches = []
         if len(identities) == 1:
-            set_tenant_id(identities[0][1])
-            from app.db.pg_rls import sync_session_rls
-
-            sync_session_rls(db)
-            found = db.get(User, identities[0][0])
+            if bind_tenant_from_identity(db, identities) is None:
+                return None, "ambiguous_subject"
+            found = db.get(User, identities[0])
             matches = [found] if found is not None else []
         elif len(identities) > 1:
             return None, "ambiguous_subject"
@@ -62,11 +60,9 @@ def resolve_user_for_oidc(
             return None, "ambiguous_email"
         by_email_rows = []
         if len(email_identities) == 1:
-            set_tenant_id(email_identities[0][1])
-            from app.db.pg_rls import sync_session_rls
-
-            sync_session_rls(db)
-            found = db.get(User, email_identities[0][0])
+            if bind_tenant_from_identity(db, email_identities) is None:
+                return None, "ambiguous_email"
+            found = db.get(User, email_identities[0])
             by_email_rows = [found] if found is not None else []
     if len(by_email_rows) > 1:
         return None, "ambiguous_email"

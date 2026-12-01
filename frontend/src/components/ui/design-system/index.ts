@@ -22,6 +22,7 @@ export { FormSelect, type SelectOption } from './FormSelect';
 export { FilterSelect } from './FilterSelect';
 export { FormSection } from './FormSection';
 export { CollapsibleFormSection } from './CollapsibleFormSection';
+export { FormDensityContext } from './FormDensityContext';
 export { StickyRecordHeader, APP_TOP_BAR_OFFSET } from './StickyRecordHeader';
 export { SearchToolbar } from './SearchToolbar';
 export {

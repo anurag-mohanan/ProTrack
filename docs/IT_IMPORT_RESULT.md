@@ -1,6 +1,6 @@
 # IT Import Result
 
-> Generated: 2026-10-19T10:58:25.290061Z
+> Generated: 2026-11-27T12:25:29.574103Z
 
 - **Source file:** accounts.xlsx
 - **Source type:** accounts

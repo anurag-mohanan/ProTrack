@@ -28,6 +28,7 @@ import { contactsApi, customersApi } from '../../api/resources';
 import { salesProfileApi, type SalesLookups, type SalesProfileSummary, type SalesWorkSummary } from '../../api/salesProfile';
 import { CustomerSalesSection } from '../../components/customers/CustomerSalesSection';
 import { SalesAccountWork } from '../../components/customers/SalesAccountWork';
+import { SalesAccountContacts } from '../../components/customers/SalesAccountContacts';
 import { SalesQueueTools } from '../../components/customers/SalesQueueTools';
 import { AccountSourcePanel } from '../../components/customers/AccountSourcePanel';
 import { fetchTeams, fetchWorkingModels } from '../../api/lookups';
@@ -58,7 +59,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useOpenCreateFromQuery } from '../../hooks/useOpenCreateFromQuery';
 import { formatCellValue, formatDateTime } from '../../utils/format';
 import { optionalString, optionalUuid, validateRequiredFields } from '../../utils/formValues';
-import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canChangeSalesQualification, canChangeSalesResearch, canEditSalesIntelligence, canAddSalesNote, canCreateSalesActivity, canUpdateSalesActivity, canConfigureSalesLookups, canSaveSalesView, canManageSharedSalesViews, canViewSalesPortfolio } from '../../utils/permissions';
+import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canChangeSalesQualification, canChangeSalesResearch, canEditSalesIntelligence, canAddSalesNote, canCreateSalesActivity, canUpdateSalesActivity, canConfigureSalesLookups, canSaveSalesView, canManageSharedSalesViews, canViewSalesPortfolio, canCreateSalesContact, canViewSalesContacts } from '../../utils/permissions';
 import { useAuth } from '../../context/AuthContext';
 import { DATA_GRID_ACTIONS_COLUMN_WIDTH } from '../../theme/componentStyles';
 
@@ -303,6 +304,12 @@ export default function CustomersPage() {
   }, [loadData]);
 
   useEffect(() => {
+    const customerId = searchParams.get('customer');
+    if (!customerId) return;
+    void customersApi.get(customerId).then(setSelectedCustomer).catch(() => undefined);
+  }, [searchParams]);
+
+  useEffect(() => {
     if (!showSales) return;
     const owner = searchParams.get('sales_owner_user_id');
     const scope = searchParams.get('sales_owner_scope');
@@ -519,44 +526,44 @@ export default function CustomersPage() {
             field: 'sales_qualification',
             headerName: 'Qualification',
             width: 150,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.qualification_name || 'Not Reviewed',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.qualification_name || 'Not Reviewed',
           },
           {
             field: 'sales_potential',
             headerName: 'Potential',
             width: 130,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.potential_name || 'Not Assessed',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.potential_name || 'Not Assessed',
           },
           {
             field: 'sales_owner',
             headerName: 'Sales owner',
             width: 150,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.owner_name || 'Unassigned',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.owner_name || 'Unassigned',
           },
           {
             field: 'sales_research',
             headerName: 'Research',
             width: 150,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.research_name || 'Not Started',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.research_name || 'Not Started',
           },
           {
             field: 'sales_account_type',
             headerName: 'Account type',
             width: 150,
-            valueGetter: (_value, row: Customer) =>
+            valueGetter: (_value: unknown, row: Customer) =>
               salesSummaries[row.id]?.account_type_name || '—',
           },
           {
             field: 'next_follow_up',
             headerName: 'Next follow-up',
             width: 140,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.next_follow_up_on || '—',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.next_follow_up_on || '—',
           },
           {
             field: 'last_activity',
             headerName: 'Last activity',
             width: 140,
-            valueGetter: (_value, row: Customer) => salesSummaries[row.id]?.last_activity_on || '—',
+            valueGetter: (_value: unknown, row: Customer) => salesSummaries[row.id]?.last_activity_on || '—',
           },
         ]
       : []),
@@ -620,8 +627,20 @@ export default function CustomersPage() {
           {canViewSalesPortfolio(access) ? (
             <>
               {' · '}
-              <Link component={RouterLink} to="/admin/sales-portfolio">
+              <Link component={RouterLink} to="/sales/portfolio">
                 Open portfolio allocation
+              </Link>
+            </>
+          ) : null}
+          {canViewSalesContacts(access) ? (
+            <>
+              {' · '}
+              <Link component={RouterLink} to="/sales/contacts">
+                Open sales contacts
+              </Link>
+              {' · '}
+              <Link component={RouterLink} to="/sales/work-queue">
+                Open the work queue
               </Link>
             </>
           ) : null}
@@ -1501,6 +1520,9 @@ export default function CustomersPage() {
                   });
                 }}
               />
+              {canViewSalesContacts(access) ? (
+              <SalesAccountContacts customerId={selectedCustomer.id} canCreate={canCreateSalesContact(access)} />
+              ) : null}
               <SalesAccountWork
                 customerId={selectedCustomer.id}
                 canAddNote={canAddSalesNote(access)}

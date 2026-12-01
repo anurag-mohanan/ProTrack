@@ -38,7 +38,7 @@ function listHref(query: Record<string, string>) {
   Object.entries(query).forEach(([key, value]) => {
     if (value) params.set(key, value);
   });
-  return `/admin/customers?${params.toString()}`;
+  return `/customers?${params.toString()}`;
 }
 
 export default function SalesPortfolioPage() {

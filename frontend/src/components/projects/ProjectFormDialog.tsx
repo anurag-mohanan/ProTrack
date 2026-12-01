@@ -29,6 +29,7 @@ import {
 import { ErrorState } from '../common/ErrorState';
 import {
   CollapsibleFormSection,
+  FormDensityContext,
   FormDrawer,
   FormField,
   FormSelect,
@@ -832,18 +833,19 @@ export function ProjectFormDialog({
       }
       icon={AssignmentOutlinedIcon}
       formId="project-form"
-      width={640}
+      width={760}
       submitLabel={isEdit ? 'Save Changes' : 'Create Project'}
       loading={saveMutation.isPending || skillFitChecking}
       submitDisabled={!canSubmit}
       dirty={isDirty}
       onDiscard={handleDiscard}
     >
+      <FormDensityContext.Provider value>
       <Box
         component="form"
         id="project-form"
         onSubmit={handleSubmit}
-        sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}
+        sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}
       >
         <StickyRecordHeader
           compact
@@ -1740,6 +1742,7 @@ export function ProjectFormDialog({
           />
         ) : null}
       </Box>
+      </FormDensityContext.Provider>
     </FormDrawer>
 
     {isEdit && project && form.project_type_id ? (

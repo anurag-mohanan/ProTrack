@@ -103,7 +103,7 @@ export default function SalesWorkQueuePage() {
   return (
     <PageContainer>
       <PageHeader title="Sales work queue" subtitle="Open follow-ups on accounts and contacts. Recording an action does not send a message." />
-      <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1, flexWrap: 'wrap' }}>
         {cards.map(([label, count, key]) => (
           <Chip key={key} label={`${label}: ${count ?? 0}`} onClick={() => setQueue(key)} />
         ))}
@@ -112,7 +112,7 @@ export default function SalesWorkQueuePage() {
         Completion rate this week: {summary.data?.completion_rate == null ? 'Not enough due or completed follow-ups' : `${Math.round(summary.data.completion_rate * 100)}%`}. {summary.data?.completion_rate_basis}
       </Typography>
       <ContentCard>
-        <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap' }}>
           {QUEUES.map(([key, label]) => (
             <Button key={key} variant={queue === key ? 'contained' : 'text'} onClick={() => setQueue(key)}>{label}</Button>
           ))}
@@ -165,7 +165,7 @@ export default function SalesWorkQueuePage() {
             ))}
           </TableBody>
         </Table>
-        <Stack direction="row" spacing={1} sx={{ mt: 2 }} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ mt: 2, alignItems: 'center' }}>
           <Button disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</Button>
           <Typography>Page {list.data?.page ?? page} of {Math.max(1, Math.ceil((list.data?.total ?? 0) / 25))} · {list.data?.total ?? 0} follow-ups</Typography>
           <Button disabled={(list.data?.page ?? 1) * 25 >= (list.data?.total ?? 0)} onClick={() => setPage((current) => current + 1)}>Next</Button>
@@ -185,15 +185,15 @@ export default function SalesWorkQueuePage() {
             <Typography>{selected.contact_name || 'No contact'} {selected.contact_roles.join(', ')}</Typography>
             <Typography>Account owner: {selected.account_owner_name}. Contact owner: {selected.contact_owner_name || 'None'}.</Typography>
             <Typography>Last other interaction: {selected.last_interaction_on || 'None recorded'}</Typography>
-            <Button component={RouterLink} to={`/admin/customers?customer=${selected.customer_id}`}>Open account</Button>
-            {selected.contact_id ? <Button component={RouterLink} to={`/admin/sales-contacts?contact=${selected.contact_id}`}>Open contact</Button> : null}
+            <Button component={RouterLink} to={`/customers?customer=${selected.customer_id}`}>Open account</Button>
+            {selected.contact_id ? <Button component={RouterLink} to={`/sales/contacts?contact=${selected.contact_id}`}>Open contact</Button> : null}
             {canUpdate ? (
               <>
                 <TextField select label="Priority" value={priority} onChange={(event) => setPriority(event.target.value)}>
                   {['urgent', 'high', 'normal', 'low'].map((value) => <MenuItem key={value} value={value}>{value}</MenuItem>)}
                 </TextField>
                 <Button onClick={() => update.mutate({ priority })}>Save priority</Button>
-                <TextField type="date" label="Reschedule" value={followUp} onChange={(event) => setFollowUp(event.target.value)} InputLabelProps={{ shrink: true }} />
+                <TextField type="date" label="Reschedule" value={followUp} onChange={(event) => setFollowUp(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
                 <Button onClick={() => update.mutate({ follow_up_on: followUp })}>Save date</Button>
                 <TextField select label="Follow-up owner" value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
                   <MenuItem value="">Unassigned</MenuItem>

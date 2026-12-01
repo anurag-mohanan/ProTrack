@@ -127,7 +127,7 @@ def _seed(session, *, awarded: Decimal, hours: Decimal = Decimal("180")) -> Quot
         customer_id=customer.id,
         team_id=team.id,
         tool_number=f"TOOL-{uuid.uuid4().hex[:6]}",
-        currency_code="USD",
+        currency_code="INR",
         is_active=True,
     )
     session.add(quote)

@@ -30,6 +30,8 @@ import { AdminPortalRoute } from './routes/AdminPortalRoute';
 import { RoleRoute } from './routes/RoleRoute';
 import { ProtectedRoute, PublicRoute, RequirePasswordChangedRoute, ChangePasswordGate } from './routes/ProtectedRoute';
 import { DefaultHomeRedirect, PlanningBoardGate } from './routes/PlanningBoardGate';
+import { WorkforceHomeRedirect } from './routes/WorkforceHomeRedirect';
+import { AnalyticsRoute } from './routes/AnalyticsRoute';
 import {
   accessContextFromUser,
   canImportHistoricalProjects,
@@ -55,7 +57,6 @@ import {
   MODULE_PLANNING_BOARD,
   MODULE_CALENDAR,
   MODULE_PROJECTS,
-  MODULE_REPORTS_ANALYTICS,
   MODULE_TIMESHEETS,
 } from './config/accessControl';
 import { PlanningBoardLayout } from './layouts/PlanningBoardLayout';
@@ -455,6 +456,7 @@ export default function App() {
                         }
                       />
                     </Route>
+                    <Route path="/workforce" element={<WorkforceHomeRedirect />} />
                     <Route element={<RoleRoute allowed={canViewWorkload} />}>
                       <Route path="/workload" element={<WorkloadPage />} />
                     </Route>
@@ -598,16 +600,16 @@ export default function App() {
                         }
                       />
                     </Route>
-                    <Route element={<ModuleRoute module={MODULE_REPORTS_ANALYTICS} />}>
-                      <Route
-                        path="/analytics"
-                        element={
+                    <Route
+                      path="/analytics"
+                      element={
+                        <AnalyticsRoute>
                           <Suspense fallback={<LoadingState message="Loading analytics…" />}>
                             <AnalyticsHubPage />
                           </Suspense>
-                        }
-                      />
-                    </Route>
+                        </AnalyticsRoute>
+                      }
+                    />
                     <Route element={<RoleRoute allowed={canViewResourcePlanning} />}>
                       <Route path="/resource-planning" element={<ResourcePlanningPage />} />
                     </Route>

@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink } from 'react-router-dom';
 import { hrProcessAuditApi, type ProcessAuditItem } from '../api/hrProcessAudit';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 
 const FLAG_LABEL: Record<string, string> = {
@@ -41,6 +42,7 @@ export function HrProcessAuditPage() {
 
   return (
     <Stack spacing={2}>
+      <HrWorkspaceHeader />
       <PageHeader subtitle="Incomplete onboarding, missing exit interviews, and placement gaps." />
       <Typography variant="h5" sx={{ fontWeight: 600 }}>
         Process Audit

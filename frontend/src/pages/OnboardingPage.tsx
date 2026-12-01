@@ -37,6 +37,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { PageContainer } from '../components/common/PageContainer';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ContentCard } from '../components/ui/cards';
@@ -234,6 +235,7 @@ export default function OnboardingPage() {
 
   return (
     <PageContainer>
+      <HrWorkspaceHeader />
       <PageHeader
         title="Onboarding"
         subtitle="Standard company checklist (PP-HRD-FO-14) — HR, Admin, Manager, IT, and Accounts. Selecting department / team / manager auto-routes owners and Help Desk tickets."

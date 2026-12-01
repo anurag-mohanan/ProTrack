@@ -2060,6 +2060,7 @@ def commit_import(
                         purchased_by=purchased_by,
                         owner_customer_id=owner_id,
                         commit=False,
+                        allow_model_without_make=True,
                     )
                     asset.status = status
                     asset.import_batch_id = batch.id
@@ -2220,6 +2221,7 @@ def commit_import(
                         condition=(row.get("condition") or row.get("current_status") or "").strip()
                         or None,
                         commit=False,
+                        allow_model_without_make=True,
                     )
                     asset.status = status
                     asset.import_batch_id = batch.id

@@ -1,6 +1,6 @@
 # ProTrack release readiness action plan
 
-Date: 1 December 2026. Gates 2, 2.1, and 2.2 finished **PARTIAL**. Gates 2.3, 2.4, and 2.5 finished **PASS** as investigation or review only. None of these gates authorizes a commit, Gate 3, or a deployment.
+Date: 1 December 2026. Gates 2, 2.1, and 2.2 finished **PARTIAL**. Gates 2.3, 2.4, 2.5, and 2.6 finished **PASS** as investigation or review only. None of these gates authorizes Gate 3 or a deployment. Gate 2.6 did not stage or commit.
 
 Before Gate 3, the test helper must stay fail-closed: do not set `PROTRACK_PHASE4=migrate-lab` unless a person intends to migrate the local lab. The ordinary suite must be run with that variable unset or set to any other value.
 
@@ -52,7 +52,11 @@ RR-01 is PARTIAL, RR-02 is OPEN, RR-04 is PARTIAL, RR-05 is PARTIAL, RR-06 is PA
 
 ## Gate 2.5 — Release scope review
 
-Status: **PASS** as an owner-review packet only. The report is `docs/PROTRACK_GATE_2_5_RELEASE_SCOPE_REVIEW.md`. No commit was created. The owner still has to mark each group include, exclude, defer, or review.
+Status: **PASS** as an owner-review packet only. The report is `docs/PROTRACK_GATE_2_5_RELEASE_SCOPE_REVIEW.md`. No commit was created by that gate. The owner still has to mark each group include, exclude, defer, or review.
+
+## Gate 2.6 — Approved scope verification
+
+Status: **PASS** as a verification packet only. The report is `docs/PROSOHM_GATE_2_6_SCOPE_VERIFICATION.md`. Nothing was staged or committed by this gate. HEAD is now `2ec0c5d` because a separate commit landed while the inventory was open. That commit was not created here and was not amended.
 
 ## Gate 3 — Deployment plan and backup verification
 

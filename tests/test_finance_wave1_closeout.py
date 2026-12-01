@@ -13,6 +13,7 @@ from app.db.phase23_finance_team_scope_schema_sync import ensure_corporate_share
 from app.models.finance import CostCentre, Quote
 from app.models.it_operations import AssetType
 from app.models.models import Customer, Team, User
+from app.services.finance.document_import_extract import RawExtraction
 from app.services.finance.quote_pdf_import_service import (
     confirm_quote_pdf_import,
     extract_quote_pdf,
@@ -52,6 +53,8 @@ def _invoiced_quote_id(
         json={
             "amount": amount,
             "line_date": (date.today() - timedelta(days=invoice_days_ago)).isoformat(),
+            "due_date": (date.today() - timedelta(days=invoice_days_ago)).isoformat(),
+            "invoice_number": f"INV-{tool_number}",
             "notes": f"INV-{tool_number}",
         },
     )
@@ -85,11 +88,12 @@ def test_receivables_ages_unpaid_invoice_into_bucket(client, auth_headers, sessi
     body = response.json()
 
     row = next(r for r in body["rows"] if r["quote_id"] == quote_id)
-    assert row["aging_bucket"] == "31_60"
+    assert row["aging_bucket"] == "31_60_overdue"
     assert row["days_outstanding"] == 45
     assert Decimal(str(row["outstanding"])) == Decimal("1000.00")
     assert Decimal(str(row["paid_amount"])) == Decimal("0.00")
     assert row["invoice_number"] == "INV-AGING-45"
+    assert Decimal(str(body["buckets"]["31_60_overdue"])) >= Decimal("1000.00")
     assert Decimal(str(body["buckets"]["31_60"])) >= Decimal("1000.00")
     assert Decimal(str(body["total_outstanding"])) >= Decimal("1000.00")
 
@@ -139,7 +143,8 @@ def test_receivables_drops_settled_quote_and_ages_old_invoice(client, auth_heade
 
     assert all(r["quote_id"] != settled_id for r in body["rows"])
     overdue = next(r for r in body["rows"] if r["quote_id"] == overdue_id)
-    assert overdue["aging_bucket"] == "90_plus"
+    assert overdue["aging_bucket"] == "90_plus_overdue"
+    assert Decimal(str(body["buckets"]["90_plus_overdue"])) >= Decimal("750.00")
     assert Decimal(str(body["buckets"]["90_plus"])) >= Decimal("750.00")
 
 
@@ -208,8 +213,14 @@ def test_quote_pdf_extract_previews_then_confirm_creates(session):
     assert admin is not None
 
     with patch(
-        "app.services.finance.quote_pdf_import_service.extract_prosohm_quote_text",
-        return_value=GOLDEN_QT_TEXT,
+        "app.services.finance.document_intelligence_service.extract_raw_document_text",
+        return_value=RawExtraction(
+            raw_text=GOLDEN_QT_TEXT,
+            text_extractable=True,
+            ocr_used=False,
+            character_count=len(GOLDEN_QT_TEXT),
+            text_extraction_method="native_pdf",
+        ),
     ):
         extracted = extract_quote_pdf(
             session,

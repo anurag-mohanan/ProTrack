@@ -4,6 +4,7 @@ import { Button, Chip, Drawer, MenuItem, Stack, Table, TableBody, TableCell, Tab
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { PageContainer } from '../../components/common/PageContainer';
 import { PageHeader } from '../../components/common/PageHeader';
+import { SalesWorkspaceHeader } from '../../components/sales/SalesWorkspaceHeader';
 import { ContentCard } from '../../components/ui/cards';
 import { getErrorMessage } from '../../api/client';
 import { salesProfileApi } from '../../api/salesProfile';
@@ -102,6 +103,7 @@ export default function SalesWorkQueuePage() {
 
   return (
     <PageContainer>
+      <SalesWorkspaceHeader />
       <PageHeader title="Sales work queue" subtitle="Open follow-ups on accounts and contacts. Recording an action does not send a message." />
       <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 1, flexWrap: 'wrap' }}>
         {cards.map(([label, count, key]) => (

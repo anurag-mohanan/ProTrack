@@ -20,7 +20,7 @@ import { buildProjectTableRows, type ProjectTableRow } from '../ProjectTable';
  * metric columns stay compact and readable.
  */
 const BOARD_COLUMNS =
-  'minmax(72px, 96px) minmax(0, 1.6fr) minmax(120px, 180px) minmax(88px, 110px) minmax(72px, 88px) 32px';
+  'minmax(108px, 160px) minmax(0, 1.6fr) minmax(120px, 180px) minmax(108px, 140px) minmax(72px, 88px) 32px';
 const BOARD_COLUMN_GAP = 1.25;
 const BOARD_ROW_PY = 0.45;
 const BOARD_ROW_PX = 1;
@@ -169,7 +169,7 @@ function ProjectBoardRow({
   const surfacer = cleanName(row.surfacerName);
   const people = [designer, surfacer].filter(Boolean);
   const peopleLabel = people.length ? people.join(' · ') : 'Unassigned';
-  const { quoted, actual, varianceColor, varianceLabel } = hoursVariance(row);
+  const { quoted, actual, varianceColor } = hoursVariance(row);
 
   const openMenu = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
@@ -194,7 +194,10 @@ function ProjectBoardRow({
         '&:hover': { bgcolor: 'action.hover' },
       }}
     >
-      <Typography sx={{ fontWeight: 800, fontSize: '0.78rem', lineHeight: 1.2 }} noWrap>
+      <Typography
+        title={row.tool_number}
+        sx={{ fontWeight: 800, fontSize: '0.78rem', lineHeight: 1.2, wordBreak: 'break-word' }}
+      >
         {row.tool_number}
       </Typography>
 
@@ -217,7 +220,7 @@ function ProjectBoardRow({
           {stage}
           {row.project_classification === 'small_task' ? ' · Small task' : ''}
           {isOnHold(row) ? ' · On hold' : ''}
-          {` · ${Math.round(percent)}%`}
+          {` · Milestones ${Math.round(percent)}%`}
         </Typography>
       </Box>
 
@@ -242,7 +245,7 @@ function ProjectBoardRow({
           fontSize: '0.72rem',
         }}
       >
-        {formatNumber(quoted, 0)}/{formatNumber(actual, 0)} {varianceLabel}
+        {`Q ${formatNumber(quoted, 0)} · A ${formatNumber(actual, 0)}`}
       </Typography>
 
       <Typography

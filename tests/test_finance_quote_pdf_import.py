@@ -9,6 +9,7 @@ import uuid
 
 from app.models.finance import Quote, QuoteRevision
 from app.models.models import Customer, Team, User
+from app.services.finance.document_import_extract import RawExtraction
 from app.services.finance.quote_pdf_import_service import (
     confirm_quote_pdf_import,
     extract_quote_pdf,
@@ -30,8 +31,14 @@ def test_extract_quote_pdf_does_not_create_quote(session):
     session.commit()
 
     with patch(
-        "app.services.finance.quote_pdf_import_service.extract_prosohm_quote_text",
-        return_value=GOLDEN_QT_TEXT,
+        "app.services.finance.document_intelligence_service.extract_raw_document_text",
+        return_value=RawExtraction(
+            raw_text=GOLDEN_QT_TEXT,
+            text_extractable=True,
+            ocr_used=False,
+            character_count=len(GOLDEN_QT_TEXT),
+            text_extraction_method="native_pdf",
+        ),
     ):
         extracted = extract_quote_pdf(
             session,

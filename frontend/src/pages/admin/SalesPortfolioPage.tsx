@@ -20,6 +20,7 @@ import {
 import { Link as RouterLink } from 'react-router-dom';
 import { PageContainer } from '../../components/common/PageContainer';
 import { PageHeader } from '../../components/common/PageHeader';
+import { SalesWorkspaceHeader } from '../../components/sales/SalesWorkspaceHeader';
 import { ContentCard } from '../../components/ui/cards';
 import { getErrorMessage } from '../../api/client';
 import {
@@ -139,6 +140,7 @@ export default function SalesPortfolioPage() {
 
   return (
     <PageContainer>
+      <SalesWorkspaceHeader />
       <PageHeader title="Sales portfolios" subtitle="Review ownership and confirm an allocation before any account changes owner." />
       {portfolio ? (
         <Stack spacing={1}>

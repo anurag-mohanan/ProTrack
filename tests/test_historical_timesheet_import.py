@@ -202,7 +202,7 @@ def test_duplicate_week_skip(client, sample_csv_bytes, test_session_factory):
     assert first["summary"]["rows_imported"] == 1
 
     second = run_import("skip")
-    assert second["summary"]["rows_skipped"] == 1
+    assert second["summary"]["rows_skipped"] == 1, second.get("summary")
     assert second["summary"]["rows_imported"] == 0
 
 

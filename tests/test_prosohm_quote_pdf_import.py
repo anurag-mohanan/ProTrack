@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app.services.finance.prosohm_document_intelligence import parse_prosohm_date
 from app.services.finance.prosohm_quote_pdf_parser import (
     looks_like_prosohm_qt_pdf,
     parse_prosohm_quote_text,
@@ -149,7 +150,10 @@ def test_parse_prosohm_quote_golden_text():
     )
     assert extract.external_quote_number == "QT-2026-27-001"
     assert extract.tool_number == "17974"
-    assert extract.quote_date == "10/04/2026"
+    # Day-first slash dates are normalized to ISO. 10/04/2026 is 10 April.
+    assert parse_prosohm_date("10/04/2026") == "2026-04-10"
+    assert parse_prosohm_date("13/04/2026") == "2026-04-13"
+    assert extract.quote_date == "2026-04-10"
     assert extract.prepared_for == "Sybridge Technologies Canada Inc-MIS"
     assert extract.quoted_hours == Decimal("220.00")
     assert extract.rate == Decimal("28.00")

@@ -4,7 +4,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { PageHeader } from '../components/common/PageHeader';
+import { WorkforceWorkspaceHeader } from '../components/workforce/WorkforceWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { EmptyState } from '../components/common/EmptyState';
 import { fetchProjectTimeline, type ProjectTimelineBar } from '../api/calendar';
@@ -392,10 +392,7 @@ export default function EngineeringCalendarPage() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0 }}>
-      <PageHeader
-        title="Project Calendar"
-        subtitle="Active project timeline from created date through due date"
-      />
+      <WorkforceWorkspaceHeader view="calendar" />
 
       <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
         <Chip size="small" label="Green" sx={{ bgcolor: designTokens.health.green.soft, fontWeight: 700 }} />

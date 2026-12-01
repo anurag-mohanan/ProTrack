@@ -5,8 +5,8 @@ test.describe('Resource Planning', () => {
   test('loads hierarchy tabs: Forecast and Reports', async ({ page }) => {
     await gotoAuthenticated(page, '/resource-planning');
     const main = page.getByRole('main');
-    // Page title is h5; sidebar also has an h6 "Resource Planning" link title.
-    await expect(main.getByRole('heading', { name: 'Resource Planning', level: 5 })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Workforce', level: 5 })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Resource Planning view' })).toBeVisible();
 
     await expect(main.getByRole('tab', { name: 'Capacity & projects' })).toBeVisible();
     await expect(main.getByRole('tab', { name: 'Shifts & people' })).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('Resource Planning', () => {
   test('selecting a designer shows the IT resource profile', async ({ page }) => {
     await gotoAuthenticated(page, '/resource-planning');
     const main = page.getByRole('main');
-    await expect(main.getByRole('heading', { name: 'Resource Planning', level: 5 })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Workforce', level: 5 })).toBeVisible();
 
     await main.getByRole('tab', { name: 'Computers & software' }).click();
     await expect(main.getByText('Employee resources')).toBeVisible({ timeout: 20_000 });

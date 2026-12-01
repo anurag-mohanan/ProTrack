@@ -10,9 +10,25 @@ import os
 import pytest
 from sqlalchemy import create_engine, text
 
+from tests.pg_phase4_support import assert_lab_target, lab_migration_opted_in
+
 URL = os.getenv("PROTRACK_APP_DATABASE_URL", "")
 
-pytestmark = pytest.mark.skipif(not URL, reason="PROTRACK_APP_DATABASE_URL is not set")
+
+def _explicit_loopback_lab() -> bool:
+    if not URL or not lab_migration_opted_in():
+        return False
+    try:
+        assert_lab_target(URL, allowed_databases=frozenset({"protrack_phase4", "protrack_test"}))
+    except RuntimeError:
+        return False
+    return True
+
+
+pytestmark = pytest.mark.skipif(
+    not _explicit_loopback_lab(),
+    reason="PROTRACK_PHASE4=migrate-lab and a loopback lab URL are required",
+)
 
 
 def test_every_rls_table_hides_rows_from_other_and_missing_context():

@@ -40,6 +40,10 @@ def test_planning_board_team_cards_include_progress_and_contributors(client):
     assert isinstance(card["contributor_names"], list)
     assert "surfacer_name" in card
     assert "designer_name" in card
+    assert "part_description" in card
+    assert "completed_milestones" in card
+    assert "total_milestones" in card
+    assert card["completed_milestones"] <= card["total_milestones"]
     assert "quoted_hours" in card
     assert "actual_hours" in card
     assert "variance_hours" in card

@@ -38,6 +38,7 @@ import {
 } from '../api/hrDashboard';
 import { PageContainer } from '../components/common/PageContainer';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { ErrorState } from '../components/common/ErrorState';
 import { ContentCard } from '../components/ui/cards';
@@ -301,6 +302,7 @@ export function HrDashboardPage() {
 
   return (
     <PageContainer>
+      <HrWorkspaceHeader />
       <PageHeader
         title="HR Dashboard"
         subtitle={`Live from employee, onboarding, exit, shift and performance review records · as of ${formatDate(data.as_of)}. Click any figure to see the employees behind it.`}

@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { PageContainer } from '../components/common/PageContainer';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { ContentCard } from '../components/ui/cards';
@@ -296,6 +297,7 @@ export default function ExitProcessPage() {
 
   return (
     <PageContainer>
+      <HrWorkspaceHeader />
       <PageHeader
         subtitle="Generic employee exit interview (PP-HRD-FO-30) — start a form for any departing employee."
         action={

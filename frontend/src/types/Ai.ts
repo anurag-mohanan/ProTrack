@@ -120,6 +120,7 @@ export interface ChatResponse {
 export interface WallProjectCard {
   project_id?: string | null;
   tool_number: string;
+  part_description?: string | null;
   customer_name?: string | null;
   designer_name?: string | null;
   surfacer_name?: string | null;
@@ -131,6 +132,8 @@ export interface WallProjectCard {
   project_stage?: string | null;
   current_milestone?: string | null;
   progress_percent?: number;
+  completed_milestones?: number;
+  total_milestones?: number;
   quoted_hours?: number;
   actual_hours?: number;
   variance_hours?: number;

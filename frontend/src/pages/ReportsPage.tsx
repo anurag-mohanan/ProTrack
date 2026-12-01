@@ -9,7 +9,7 @@ import {
   Tabs,
   Typography,
 } from '@mui/material';
-import { useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import { PageContainer } from '../components/common/PageContainer';
 import { ErrorState } from '../components/common/ErrorState';
@@ -38,7 +38,8 @@ import {
   type ReportOptions,
 } from '../services/reportService';
 import type { ProjectHoursReportRow } from '../types/Reports';
-import { accessContextFromUser, canExportReports, canViewDeletedProjects } from '../utils/permissions';
+import { MODULE_REPORTS, MODULE_REPORTS_ANALYTICS } from '../config/accessControl';
+import { accessContextFromUser, canExportReports, canViewDeletedProjects, userHasModule } from '../utils/permissions';
 import { ensureArray } from '../types/pagination';
 import { useGeneratedReportQuery } from '../hooks/useGeneratedReportQuery';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
@@ -106,6 +107,8 @@ export function ReportsPage() {
 
   const access = accessContextFromUser(user);
   const canExport = canExportReports(access);
+  const canOpenHub =
+    userHasModule(access, MODULE_REPORTS_ANALYTICS) || userHasModule(access, MODULE_REPORTS);
 
   useEffect(() => {
     const raw = searchParams.get('tab');
@@ -205,6 +208,13 @@ export function ReportsPage() {
       <ModernPageHeader
         title="Reports"
         subtitle="Engineering performance, quote-to-delivery, control tower, forecasts, timesheets, operational overview, project hours, teams, and customer packs"
+        actions={
+          canOpenHub ? (
+            <Button component={RouterLink} to="/analytics" size="small" variant="text">
+              Analytics
+            </Button>
+          ) : undefined
+        }
       />
 
       <FilterToolbar

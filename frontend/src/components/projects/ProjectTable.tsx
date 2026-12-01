@@ -426,9 +426,9 @@ function buildColumns(
     },
     {
       field: 'progress_percent',
-      headerName: 'Progress',
+      headerName: 'Milestones',
       renderCell: (params) => (
-        <Tooltip title="Completion percentage based on milestone progress.">
+        <Tooltip title="Milestone progress: completed active milestones divided by active milestones. This is not hours progress.">
           <Box sx={{ width: '100%' }}>
             <ProgressCell value={Number(params.value)} />
           </Box>

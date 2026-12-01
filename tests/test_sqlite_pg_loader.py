@@ -14,6 +14,7 @@ from sqlalchemy import create_engine, text
 from app.migration.sqlite_to_pg.loader import migrate
 from app.migration.sqlite_to_pg.reconcile import reconcile
 from app.migration.sqlite_to_pg.source import assert_source_is_copy, connect_readonly
+from tests.pg_phase4_support import assert_lab_target
 
 BOOTSTRAP = os.getenv(
     "PROTRACK_BOOTSTRAP_URL",
@@ -28,6 +29,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def _admin():
+    assert_lab_target(BOOTSTRAP)
     engine = create_engine(BOOTSTRAP, isolation_level="AUTOCOMMIT")
     return engine
 

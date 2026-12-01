@@ -11,7 +11,7 @@ import {
 } from '@mui/material';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { LogoHomeLink } from '../branding/LogoHomeLink';
 import { getAdminWorkspaceNav } from '../../config/adminNavigation';
 import { useAuth } from '../../context/AuthContext';
@@ -27,19 +27,22 @@ function NavButton({
   label,
   icon: Icon,
   end = false,
+  forceActive = false,
   onNavigate,
 }: {
   path: string;
   label: string;
   icon: React.ComponentType<{ fontSize?: 'small' | 'inherit' | 'large' | 'medium' }>;
   end?: boolean;
+  forceActive?: boolean;
   onNavigate?: () => void;
 }) {
   return (
     <ListItemButton
       component={NavLink}
       to={path}
-      end={end}
+      end={end || forceActive}
+      className={forceActive ? 'active' : undefined}
       onClick={onNavigate}
       sx={{
         mx: 1,
@@ -85,6 +88,7 @@ interface AdminSidebarProps {
 
 export function AdminSidebar({ mobileOpen = false, onMobileClose }: AdminSidebarProps) {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   const access = accessContextFromUser(user);
   const workspaceNav = getAdminWorkspaceNav(access);
   const salesNav = getSalesNavItems(access);
@@ -143,6 +147,7 @@ export function AdminSidebar({ mobileOpen = false, onMobileClose }: AdminSidebar
                   label={item.label}
                   icon={item.icon}
                   end={navItemNeedsExactMatch(item.path, workspacePaths)}
+                  forceActive={Boolean(item.activePaths?.includes(pathname))}
                   onNavigate={onMobileClose}
                 />
               ))}

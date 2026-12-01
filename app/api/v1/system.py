@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.auth_deps import require_roles
 from app.api.deps import get_db
 from app.core.password_policy import PASSWORD_REQUIREMENTS_MESSAGE
+from app.core.release_mode import is_internal_release
 from app.models.enums import ActivityAction, EntityType
 from app.models.models import User
 from app.schemas.operations import (
@@ -179,7 +180,7 @@ def read_security_policy(_admin=admin):
     return {
         "password_requirements": PASSWORD_REQUIREMENTS_MESSAGE,
         "session_timeout_minutes": 480,
-        "internal_release_mode": True,
+        "internal_release_mode": is_internal_release(),
     }
 
 

@@ -403,11 +403,8 @@ def test_ocr_pdf_text_returns_message_without_libraries(monkeypatch):
 def test_quote_extract_reports_ocr_unavailable_for_scanned_pdf(session, monkeypatch):
     from app.services.finance import quote_pdf_import_service
 
-    monkeypatch.setattr(
-        quote_pdf_import_service,
-        "extract_prosohm_quote_text",
-        lambda content: "",
-    )
+    # Current extract path reads native text, then OCR. A scanned payload has no
+    # usable text layer, so the OCR-unavailable warning must come from that path.
     monkeypatch.setattr(pdf_ocr, "ocr_available", lambda: False)
 
     result = quote_pdf_import_service.extract_quote_pdf(

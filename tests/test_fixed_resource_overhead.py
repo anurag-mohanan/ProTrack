@@ -219,14 +219,17 @@ def test_team_salary_includes_non_primary_billable_when_no_primary_home(
         quote_revenue=Decimal("100000"),
         quote_estimated_cost=Decimal("10000"),
     )
-    # Net = (100000 - 10000) - (60000 + opex) → salary must reduce net vs gross
+    # Period gross uses calendar-month awards, not the open pipeline passed in.
+    # This team has no July award, so gross is 0. Salary still reduces net.
     assert float(rollup["salary_cost_inr"]) == 60000.0
-    assert float(rollup["gross_profit_inr"]) == 90000.0
+    assert float(rollup["quote_revenue_inr"]) == 100000.0
+    assert float(rollup["monthly_revenue_signal_inr"]) == 0.0
+    assert float(rollup["gross_profit_inr"]) == 0.0
     assert float(rollup["net_profit_inr"]) == float(rollup["gross_profit_inr"]) - float(
         rollup["monthly_operating_cost_inr"]
     )
     assert float(rollup["monthly_operating_cost_inr"]) >= 60000.0
-    assert float(rollup["net_margin_percent"]) < float(rollup["gross_margin_percent"])
+    assert float(rollup["net_profit_inr"]) < float(rollup["gross_profit_inr"])
 
 
 def test_team_assigned_software_opex_and_hardware_capex_hit_pnl(

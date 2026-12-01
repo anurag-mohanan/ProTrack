@@ -17,6 +17,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { PageContainer } from '../components/common/PageContainer';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { ContentCard } from '../components/ui/cards';
 
@@ -66,6 +67,7 @@ export default function PastEmployeesPage() {
 
   return (
     <PageContainer>
+      <HrWorkspaceHeader />
       <PageHeader
         title="Past employees"
         subtitle="People with a last working day recorded. Soft-offboarded staff stay here with team history and exit assessment when available."

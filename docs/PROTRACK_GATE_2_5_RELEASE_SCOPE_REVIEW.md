@@ -2,6 +2,8 @@
 
 Date: 1 December 2026. This is an owner-review packet. It does not approve a commit, a release branch, or a tag. Gate 3 stays blocked.
 
+Superseded for repository state by `docs/PROSOHM_GATE_2_6_SCOPE_VERIFICATION.md`. After this report was written, HEAD moved to `2ec0c5d` in a commit this gate did not create. The inventory below describes the tree at `c7aafad`.
+
 ## 1. Executive summary
 
 The working tree was inventoried in full. There are 67 modified tracked paths and 18 untracked paths. There are no deletions and no renames. Nothing was reset, cleaned, stashed, or committed.

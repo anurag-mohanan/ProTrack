@@ -14,6 +14,7 @@ import { apiClient, getErrorMessage } from '../api/client';
 import { fetchUsers } from '../api/lookups';
 import { PageContainer } from '../components/common/PageContainer';
 import { PageHeader } from '../components/common/PageHeader';
+import { HrWorkspaceHeader } from '../components/hr/HrWorkspaceHeader';
 import { LoadingState } from '../components/common/LoadingState';
 import { ErrorState } from '../components/common/ErrorState';
 import { FilterSelect } from '../components/ui/design-system/FilterSelect';
@@ -143,6 +144,7 @@ export default function TrainingPage() {
 
   return (
     <PageContainer>
+      <HrWorkspaceHeader />
       <PageHeader
         title="Employee training"
         subtitle="Common onboarding courses plus ad-hoc assignments. Required courses must be completed before onboarding can finish."

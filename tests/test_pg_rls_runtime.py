@@ -21,9 +21,23 @@ from tests.pg_membership import seed_member
 from app.db.import_models import import_all_models
 from app.db.pg_rls import register_pg_rls_session_hooks
 
+from tests.pg_phase4_support import assert_lab_target, lab_migration_opted_in
+
+
+def _runtime_lab_enabled() -> bool:
+    url = os.getenv("PROTRACK_APP_DATABASE_URL", "").strip()
+    if not url or not lab_migration_opted_in():
+        return False
+    try:
+        assert_lab_target(url, allowed_databases=frozenset({"protrack_phase4", "protrack_test"}))
+    except RuntimeError:
+        return False
+    return True
+
+
 pytestmark = pytest.mark.skipif(
-    not os.getenv("PROTRACK_APP_DATABASE_URL"),
-    reason="PROTRACK_APP_DATABASE_URL is not set",
+    not _runtime_lab_enabled(),
+    reason="PROTRACK_PHASE4=migrate-lab and a loopback lab URL are required",
 )
 
 APP_URL = os.getenv("PROTRACK_APP_DATABASE_URL", "")

@@ -21,6 +21,7 @@ import {
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { PageContainer } from '../../components/common/PageContainer';
 import { PageHeader } from '../../components/common/PageHeader';
+import { SalesWorkspaceHeader } from '../../components/sales/SalesWorkspaceHeader';
 import { ContentCard } from '../../components/ui/cards';
 import { getErrorMessage } from '../../api/client';
 import { salesContactsApi, type SalesContactDetail } from '../../api/salesContacts';
@@ -195,6 +196,7 @@ export default function SalesContactsPage() {
 
   return (
     <PageContainer>
+      <SalesWorkspaceHeader />
       <PageHeader title="Sales contacts" subtitle="People at target accounts. Recording a contact does not contact them or change the account." />
       <Stack direction="row" spacing={1} useFlexGap sx={{ mb: 2, flexWrap: 'wrap' }}>
         {cards.map(([label, count, key, value]) => (

@@ -1036,6 +1036,7 @@ def create_asset(
     provision_computer: bool | None = None,
     computer_type: str | None = None,
     commit: bool = True,
+    allow_model_without_make: bool = False,
 ) -> Asset:
     from app.services.it_master_data_service import resolve_masters_for_asset
 
@@ -1058,6 +1059,7 @@ def create_asset(
         model_id=model_id,
         supplier_id=supplier_id,
         supplier_name=supplier_name,
+        allow_model_without_make=allow_model_without_make,
     )
 
     preferred = (asset_number or "").strip() or None

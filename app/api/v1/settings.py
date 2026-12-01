@@ -81,18 +81,25 @@ ALLOWED_LOGO_TYPES = {
 
 @router.get("/public", response_model=PublicSettingsRead)
 def get_public_settings(db: Session = Depends(get_db)):
-    company = get_or_create_company_settings(db)
-    branding = get_or_create_branding_settings(db)
-    return PublicSettingsRead(
-        company=PublicCompanySettingsRead(
-            company_name=company.company_name,
-            company_short_name=company.company_short_name,
-            logo_url=company.logo_url,
-            website=company.website,
-            financial_year_start_month=company.financial_year_start_month or 4,
-        ),
-        branding=PublicBrandingRead.model_validate(branding, from_attributes=True),
-    )
+    from app.db.tenant_filter import use_tenant
+    from app.models.commercial import PROSOHM_TENANT_ID
+
+    # This route has no signed-in user. Request logging clears inherited tenant
+    # context, so the company row is read as the deployment tenant. The filter
+    # stays on; a client still cannot choose another tenant.
+    with use_tenant(PROSOHM_TENANT_ID):
+        company = get_or_create_company_settings(db)
+        branding = get_or_create_branding_settings(db)
+        return PublicSettingsRead(
+            company=PublicCompanySettingsRead(
+                company_name=company.company_name,
+                company_short_name=company.company_short_name,
+                logo_url=company.logo_url,
+                website=company.website,
+                financial_year_start_month=company.financial_year_start_month or 4,
+            ),
+            branding=PublicBrandingRead.model_validate(branding, from_attributes=True),
+        )
 
 
 @router.get("/company", response_model=CompanySettingsRead)

@@ -20,8 +20,8 @@ export function PageHeader({ subtitle, action }: PageHeaderProps) {
         justifyContent: 'space-between',
         alignItems: { xs: 'flex-start', sm: 'center' },
         flexDirection: { xs: 'column', sm: 'row' },
-        gap: 2,
-        mb: 2,
+        gap: 1,
+        mb: 1.5,
       }}
     >
       {subtitle ? (

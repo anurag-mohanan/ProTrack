@@ -172,7 +172,7 @@ class TimesheetImportRunRequest(BaseModel):
     upload_id: str
     dry_run: bool = False
     duplicate_week_action: DuplicateWeekAction = DuplicateWeekAction.skip
-    ignore_duplicate_check: bool = True
+    ignore_duplicate_check: bool = False
     designer: DesignerResolution | None = None
     project_resolutions: list[ProjectRowResolution] = Field(default_factory=list)
     customer_resolutions: list[CustomerRowResolution] = Field(default_factory=list)

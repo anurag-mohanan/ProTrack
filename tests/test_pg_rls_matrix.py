@@ -6,7 +6,6 @@ They are not reported as passed. The transaction is rolled back.
 
 from __future__ import annotations
 
-import os
 import uuid
 from collections import defaultdict
 
@@ -16,11 +15,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.pg_rls import rls_table_names
 from app.migration.sqlite_to_pg.loader import load_order
-from tests.pg_phase4_support import ensure_phase4_database
+from tests.pg_phase4_support import ensure_phase4_database, lab_migration_opted_in
 
 pytestmark = pytest.mark.skipif(
-    not os.getenv("PROTRACK_PHASE4"),
-    reason="PROTRACK_PHASE4 is not set",
+    not lab_migration_opted_in(),
+    reason="PROTRACK_PHASE4 is not migrate-lab",
 )
 
 TENANT_A = uuid.UUID("33333333-3333-4333-8333-333333333333")

@@ -23,7 +23,7 @@ export function ModernPageHeader({
   summary,
 }: ModernPageHeaderProps) {
   return (
-    <Box sx={{ mb: 3 }}>
+    <Box sx={{ mb: 1.5 }}>
       {breadcrumbs?.length ? (
         <Breadcrumbs sx={{ mb: 1, '& .MuiBreadcrumbs-li': { fontSize: '0.8125rem' } }}>
           {breadcrumbs.map((item, index) =>
@@ -49,9 +49,9 @@ export function ModernPageHeader({
         sx={{
           display: 'flex',
           flexWrap: 'wrap',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 2,
+          gap: 1,
         }}
       >
         <Box>

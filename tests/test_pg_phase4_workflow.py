@@ -9,11 +9,11 @@ import sys
 
 import pytest
 
-from tests.pg_phase4_support import APP_URL, ensure_phase4_database
+from tests.pg_phase4_support import APP_URL, ensure_phase4_database, lab_migration_opted_in
 
 pytestmark = pytest.mark.skipif(
-    not os.getenv("PROTRACK_PHASE4"),
-    reason="PROTRACK_PHASE4 is not set",
+    not lab_migration_opted_in(),
+    reason="PROTRACK_PHASE4 is not migrate-lab",
 )
 
 

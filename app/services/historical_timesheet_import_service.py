@@ -126,7 +126,7 @@ class ParsedTimesheetRow:
 class ImportContext:
     designer_resolution: DesignerResolution | None = None
     duplicate_week_action: DuplicateWeekAction = DuplicateWeekAction.skip
-    ignore_duplicate_check: bool = True
+    ignore_duplicate_check: bool = False
     project_resolutions: dict[int, ProjectRowResolution] = field(default_factory=dict)
     customer_resolutions: dict[int, CustomerRowResolution] = field(default_factory=dict)
     task_type_resolutions: dict[int, TaskTypeRowResolution] = field(default_factory=dict)
@@ -546,7 +546,7 @@ def load_resolutions(upload_id: str) -> ImportContext:
     data = json.loads(path.read_text(encoding="utf-8"))
     context = ImportContext(
         duplicate_week_action=DuplicateWeekAction(data.get("duplicate_week_action", "skip")),
-        ignore_duplicate_check=bool(data.get("ignore_duplicate_check", True)),
+        ignore_duplicate_check=bool(data.get("ignore_duplicate_check", False)),
         auto_create_missing_task_types=bool(data.get("auto_create_missing_task_types", False)),
         auto_create_task_type_stream_id=(
             uuid.UUID(data["auto_create_task_type_stream_id"])

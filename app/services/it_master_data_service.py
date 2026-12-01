@@ -498,8 +498,14 @@ def resolve_masters_for_asset(
     model_id: UUID | None = None,
     supplier_id: UUID | None = None,
     supplier_name: str | None = None,
+    allow_model_without_make: bool = False,
 ) -> dict:
-    """Validate cascade and ensure master records exist. Returns ids + display text."""
+    """Validate cascade and ensure master records exist. Returns ids + display text.
+
+    Interactive creates still require a make before a model master is created.
+    Historical imports may keep a free-text model when the source row has no make,
+    so the asset and its source number are not discarded.
+    """
     asset_type = db.get(AssetType, asset_type_id)
     if asset_type is None or not asset_type.is_active:
         raise ProTrackValidationError("Asset type not found or inactive.")
@@ -533,12 +539,15 @@ def resolve_masters_for_asset(
         make_text = db.get(AssetMake, model_row.make_id).name  # type: ignore[union-attr]
     elif model_text:
         if not resolved_make_id:
-            raise ProTrackValidationError("Make is required when specifying a model.")
-        model_row = get_or_create_model(
-            db, name=model_text, make_id=resolved_make_id, asset_type_id=asset_type_id
-        )
-        resolved_model_id = model_row.id
-        model_text = model_row.name
+            if not allow_model_without_make:
+                raise ProTrackValidationError("Make is required when specifying a model.")
+            resolved_model_id = None
+        else:
+            model_row = get_or_create_model(
+                db, name=model_text, make_id=resolved_make_id, asset_type_id=asset_type_id
+            )
+            resolved_model_id = model_row.id
+            model_text = model_row.name
 
     resolved_supplier_id = supplier_id
     if resolved_supplier_id is None and supplier_name:

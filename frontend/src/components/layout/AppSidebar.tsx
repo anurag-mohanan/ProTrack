@@ -370,6 +370,7 @@ export function AppSidebar({
     [updatePreferences],
   );
 
+  const location = useLocation();
   const ctx = accessContextFromUser(user);
   const visibleNavItems = getMainNavItems(ctx);
   const operationsItems = getOperationsSectionNavItems(ctx);
@@ -421,6 +422,10 @@ export function AppSidebar({
                 label={item.label}
                 icon={item.icon}
                 end={navItemNeedsExactMatch(item.path, allNavPaths)}
+                forceActive={
+                  (item.path === '/projects' && location.pathname === '/planning-board') ||
+                  Boolean(item.activePaths?.includes(location.pathname))
+                }
                 onNavigate={onMobileClose}
               />
             ))}
@@ -444,6 +449,7 @@ export function AppSidebar({
                     label={item.label}
                     icon={item.icon}
                     end={navItemNeedsExactMatch(item.path, allNavPaths)}
+                    forceActive={Boolean(item.activePaths?.includes(location.pathname))}
                     onNavigate={onMobileClose}
                   />
                 ))}
@@ -469,6 +475,7 @@ export function AppSidebar({
                     label={item.label}
                     icon={item.icon}
                     end={navItemNeedsExactMatch(item.path, allNavPaths)}
+                    forceActive={Boolean(item.activePaths?.includes(location.pathname))}
                     onNavigate={onMobileClose}
                   />
                 ))}
@@ -517,6 +524,7 @@ export function AppSidebar({
                     label={item.label}
                     icon={item.icon}
                     end={navItemNeedsExactMatch(item.path, allNavPaths)}
+                    forceActive={Boolean(item.activePaths?.includes(location.pathname))}
                     onNavigate={onMobileClose}
                   />
                 ))}

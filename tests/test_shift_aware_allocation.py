@@ -556,6 +556,8 @@ def _file_copy(test_engine, tmp_path):
 
 
 def _race(factory, work):
+    from contextvars import copy_context
+
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
 
@@ -574,7 +576,9 @@ def _race(factory, work):
         finally:
             db.close()
 
-    threads = [threading.Thread(target=run, args=(i,)) for i in range(2)]
+    # Context variables do not cross into a new thread. Each racer keeps the
+    # tenant the fixture already set, which is what a request thread would have.
+    threads = [threading.Thread(target=copy_context().run, args=(run, i)) for i in range(2)]
     for t in threads:
         t.start()
     for t in threads:

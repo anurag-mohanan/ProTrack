@@ -11,10 +11,6 @@ import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
 import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
-import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded';
-import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
-import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import HistoryEduRoundedIcon from '@mui/icons-material/HistoryEduRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
 import DevicesOtherRoundedIcon from '@mui/icons-material/DevicesOtherRounded';
 import InventoryRoundedIcon from '@mui/icons-material/InventoryRounded';
@@ -379,16 +375,18 @@ const OPERATIONS_SECTION_NAV: SectionNavConfigItem[] = [
   },
   {
     module: MODULE_REPORTS_ANALYTICS,
-    label: 'Reports & Analytics',
+    label: 'Analytics',
     path: '/analytics',
     icon: InsightsRoundedIcon,
+    activePaths: ['/analytics', '/reports'],
   },
-  // Keep legacy engineering reports reachable when only MODULE_REPORTS is granted
+  // Same entry for a reports-only grant. buildSectionNavItems keeps the first path it sees.
   {
     module: MODULE_REPORTS,
-    label: 'Engineering Reports',
-    path: '/reports',
-    icon: AssessmentRoundedIcon,
+    label: 'Analytics',
+    path: '/analytics',
+    icon: InsightsRoundedIcon,
+    activePaths: ['/analytics', '/reports'],
   },
   {
     module: MODULE_DASHBOARD,
@@ -410,39 +408,17 @@ const OPERATIONS_SECTION_NAV: SectionNavConfigItem[] = [
 const HR_SECTION_NAV: SectionNavConfigItem[] = [
   {
     module: MODULE_HUMAN_RESOURCES,
-    label: 'HR Dashboard',
+    label: 'HR',
     path: '/hr',
     icon: GroupsRoundedIcon,
-  },
-  {
-    module: MODULE_HUMAN_RESOURCES,
-    label: 'Onboarding',
-    path: '/hr/onboarding',
-    icon: HowToRegRoundedIcon,
-  },
-  {
-    module: MODULE_HUMAN_RESOURCES,
-    label: 'Training',
-    path: '/hr/training',
-    icon: SchoolRoundedIcon,
-  },
-  {
-    module: MODULE_HUMAN_RESOURCES,
-    label: 'Exit process',
-    path: '/hr/exit-process',
-    icon: LogoutRoundedIcon,
-  },
-  {
-    module: MODULE_HUMAN_RESOURCES,
-    label: 'Past employees',
-    path: '/hr/past-employees',
-    icon: HistoryEduRoundedIcon,
-  },
-  {
-    module: MODULE_HUMAN_RESOURCES,
-    label: 'Process Audit',
-    path: '/hr/process-audit',
-    icon: FactCheckRoundedIcon,
+    activePaths: [
+      '/hr',
+      '/hr/onboarding',
+      '/hr/training',
+      '/hr/exit-process',
+      '/hr/past-employees',
+      '/hr/process-audit',
+    ],
   },
   {
     module: MODULE_PERFORMANCE,
@@ -1201,36 +1177,40 @@ export function getMainNavItems(roleNameOrContext: string | AccessContext): Main
   return items;
 }
 
-/** Sidebar entries for the implemented sales pages. Visibility uses existing sales permissions. */
-export function getSalesNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
+export type SalesWorkspaceView = { id: string; label: string; path: string };
+
+/** Sales views already allowed by the existing sales specials. */
+export function listSalesWorkspaceViews(
+  roleNameOrContext: string | AccessContext,
+): SalesWorkspaceView[] {
   const ctx = toAccessContext(roleNameOrContext);
   if (!canViewSalesProfile(ctx)) return [];
-  const items: MainNavItem[] = [
-    { module: MODULE_DASHBOARD, path: '/customers', icon: BusinessRoundedIcon, label: 'Accounts' },
+  const views: SalesWorkspaceView[] = [
+    { id: 'accounts', label: 'Accounts', path: '/customers' },
   ];
   if (canViewSalesContacts(ctx)) {
-    items.push({
-      module: MODULE_DASHBOARD,
-      path: '/sales/contacts',
-      icon: GroupsRoundedIcon,
-      label: 'Contacts',
-    });
+    views.push({ id: 'contacts', label: 'Contacts', path: '/sales/contacts' });
   }
   if (canViewSalesPortfolio(ctx)) {
-    items.push({
-      module: MODULE_DASHBOARD,
-      path: '/sales/portfolio',
-      icon: AccountTreeRoundedIcon,
-      label: 'Portfolio',
-    });
+    views.push({ id: 'portfolio', label: 'Portfolio', path: '/sales/portfolio' });
   }
-  items.push({
-    module: MODULE_DASHBOARD,
-    path: '/sales/work-queue',
-    icon: FactCheckRoundedIcon,
-    label: 'Work queue',
-  });
-  return items;
+  views.push({ id: 'queue', label: 'Work queue', path: '/sales/work-queue' });
+  return views;
+}
+
+/** Sidebar entries for the implemented sales pages. Visibility uses existing sales permissions. */
+export function getSalesNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
+  const views = listSalesWorkspaceViews(roleNameOrContext);
+  if (!views.length) return [];
+  return [
+    {
+      module: MODULE_DASHBOARD,
+      path: '/customers',
+      icon: BusinessRoundedIcon,
+      label: 'Sales',
+      activePaths: views.map((view) => view.path),
+    },
+  ];
 }
 
 function buildSectionNavItems(
@@ -1247,8 +1227,6 @@ function buildSectionNavItems(
   for (const item of config) {
     if (!modules.has(item.module)) continue;
     if (item.visible && !item.visible(ctx)) continue;
-    // Prefer analytics hub over duplicate engineering reports when both exist
-    if (item.path === '/reports' && modules.has(MODULE_REPORTS_ANALYTICS)) continue;
     if (seenPaths.has(item.path)) continue;
     seenPaths.add(item.path);
     items.push({

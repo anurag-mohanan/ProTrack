@@ -15,8 +15,10 @@ const ROUTE_LABELS: Record<string, string> = {
   '/projects/archived': 'Archived Projects',
   '/timesheets': 'Timesheets',
   '/timesheets/month': 'Timesheet Entry',
-  '/workload': 'Workload',
-  '/resource-planning': 'Resource Planning',
+  '/workforce': 'Workforce',
+  '/workload': 'Workforce',
+  '/resource-planning': 'Workforce',
+  '/calendar': 'Workforce',
   '/hr': 'HR Dashboard',
   '/hr/onboarding': 'Onboarding',
   '/hr/training': 'Training',
@@ -30,6 +32,7 @@ const ROUTE_LABELS: Record<string, string> = {
   '/assistant': 'ProTrack Assistant',
   '/predictive': 'Predictive Intelligence',
   '/management': 'Management Cockpit',
+  '/analytics': 'Analytics',
   '/reports': 'Reports',
   '/profile': 'My Profile',
   '/admin/dashboard': 'Admin Dashboard',
@@ -125,7 +128,7 @@ function resolveBreadcrumbs(pathname: string, projectLabel?: string | null): Bre
     }
     if (pathname.startsWith('/hr/') && pathname !== '/hr') {
       return [
-        { label: 'HR Dashboard', to: '/hr' },
+        { label: 'HR', to: '/hr' },
         { label: ROUTE_LABELS[pathname] },
       ];
     }

@@ -244,6 +244,13 @@ def _current_revision(db: Session, quote: Quote) -> QuoteRevision | None:
 _MISSING = object()
 
 
+_LEGACY_INVOICE_NOTE = "Migrated from invoiced flag"
+
+
+def _only_legacy_invoice_lines(lines: list) -> bool:
+    return bool(lines) and all((getattr(line, "notes", None) or "") == _LEGACY_INVOICE_NOTE for line in lines)
+
+
 def update_quote(
     db: Session,
     *,
@@ -318,7 +325,20 @@ def update_quote(
             line_date=invoiced_date if invoiced_date is not _MISSING else None,
         )
         has_invoice_lines = True
-    elif not has_invoice_lines:
+    elif (
+        want_invoiced is False
+        and has_invoice_lines
+        and not has_payment_lines
+        and _only_legacy_invoice_lines(list_invoice_lines(db, quote.id))
+    ):
+        # The boolean API created these lines. Clearing the boolean removes
+        # only that synthetic line. Real invoice lines and payments stay.
+        for line in list_invoice_lines(db, quote.id):
+            db.delete(line)
+        db.flush()
+        has_invoice_lines = False
+
+    if not has_invoice_lines:
         # Preserve prior boolean path when still no lines
         if is_invoiced is not _MISSING:
             quote.is_invoiced = bool(is_invoiced)

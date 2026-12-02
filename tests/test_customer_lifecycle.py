@@ -1,11 +1,20 @@
 """Default customer list hides archived rows. Delete stops when history exists."""
 
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import func, select
 
-from app.models.models import Customer
-from tests.conftest import login
+from app.models.models import Customer, Project
+from app.models.sales import (
+    SalesAccountActivity,
+    SalesAccountNote,
+    SalesBulkOperation,
+    SalesBulkOperationItem,
+    SalesContact,
+    SalesContactNote,
+)
+from tests.conftest import IDS, login
 
 
 def test_archive_leaves_the_default_list_and_stays_searchable(client, session):
@@ -115,3 +124,116 @@ def test_delete_is_blocked_when_a_sales_profile_or_quote_exists(client, session)
     assert finance_block.status_code == 200, finance_block.text
     assert finance_block.json()["can_delete"] is False
     assert any("finance quote" in item for item in finance_block.json()["blockers"])
+
+
+def _open_customer(client, admin, code: str) -> str:
+    created = client.post(
+        "/api/v1/customers",
+        headers=admin,
+        json={"name": code, "code": code},
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+def _assert_delete_blocked(client, admin, customer_id: str, needle: str) -> None:
+    checked = client.get(f"/api/v1/customers/{customer_id}/delete-check", headers=admin)
+    assert checked.status_code == 200, checked.text
+    body = checked.json()
+    assert body["can_delete"] is False
+    assert any(needle in item for item in body["blockers"])
+    refused = client.delete(f"/api/v1/customers/{customer_id}", headers=admin)
+    assert refused.status_code == 422, refused.text
+    assert needle in refused.text
+
+
+def test_child_customer_blocks_delete(client, session):
+    admin = client.auth_headers
+    parent_id = _open_customer(client, admin, "CHILD-BLOCK")
+    child_id = _open_customer(client, admin, "CHILD-BLOCK-2")
+    child = session.get(Customer, UUID(child_id))
+    child.parent_customer_id = UUID(parent_id)
+    session.commit()
+    _assert_delete_blocked(client, admin, parent_id, "child customer")
+
+
+def test_end_customer_project_blocks_delete(client, session):
+    admin = client.auth_headers
+    billing_id = _open_customer(client, admin, "BILL-OWNER")
+    end_id = _open_customer(client, admin, "END-CUST")
+    session.add(
+        Project(
+            tool_number="END-CUST-TOOL",
+            part_description="Uses the end customer",
+            customer_id=UUID(billing_id),
+            end_customer_id=UUID(end_id),
+        )
+    )
+    session.commit()
+    _assert_delete_blocked(client, admin, end_id, "end customer")
+
+
+def test_sales_contact_blocks_delete(client, session):
+    admin = client.auth_headers
+    customer_id = _open_customer(client, admin, "CONTACT-BLOCK")
+    session.add(SalesContact(customer_id=UUID(customer_id), first_name="Ada"))
+    session.commit()
+    _assert_delete_blocked(client, admin, customer_id, "sales contact")
+
+
+def test_sales_activity_blocks_delete(client, session):
+    admin = client.auth_headers
+    customer_id = _open_customer(client, admin, "ACTIVITY-BLOCK")
+    session.add(
+        SalesAccountActivity(
+            customer_id=UUID(customer_id),
+            activity_type="call",
+            activity_on=date(2026, 7, 1),
+            summary="Called the account",
+        )
+    )
+    session.commit()
+    _assert_delete_blocked(client, admin, customer_id, "sales activit")
+
+
+def test_sales_note_blocks_delete(client, session):
+    admin = client.auth_headers
+    customer_id = _open_customer(client, admin, "NOTE-BLOCK")
+    session.add(
+        SalesAccountNote(
+            customer_id=UUID(customer_id),
+            author_id=IDS["user_admin"],
+            body="Account note",
+        )
+    )
+    session.commit()
+    _assert_delete_blocked(client, admin, customer_id, "sales note")
+
+
+def test_sales_contact_note_blocks_delete(client, session):
+    admin = client.auth_headers
+    customer_id = _open_customer(client, admin, "CNOTE-BLOCK")
+    contact = SalesContact(customer_id=UUID(customer_id), first_name="Grace")
+    session.add(contact)
+    session.flush()
+    session.add(
+        SalesContactNote(
+            contact_id=contact.id,
+            customer_id=UUID(customer_id),
+            author_id=IDS["user_admin"],
+            body="Contact note",
+        )
+    )
+    session.commit()
+    _assert_delete_blocked(client, admin, customer_id, "sales contact note")
+
+
+def test_sales_bulk_change_blocks_delete(client, session):
+    admin = client.auth_headers
+    customer_id = _open_customer(client, admin, "BULK-BLOCK")
+    operation = SalesBulkOperation(actor_id=IDS["user_admin"], operation="owner")
+    session.add(operation)
+    session.flush()
+    session.add(SalesBulkOperationItem(operation_id=operation.id, customer_id=UUID(customer_id)))
+    session.commit()
+    _assert_delete_blocked(client, admin, customer_id, "sales bulk-change")

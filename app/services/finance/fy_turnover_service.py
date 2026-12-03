@@ -89,11 +89,13 @@ def quote_ledger_inr(db: Session, quote: Quote) -> dict:
         return {
             "invoices": [],
             "payments": [],
-            "outstanding_inr": Decimal("0.00"),
-            "awarded_inr": Decimal("0.00"),
+            "outstanding_inr": None,
+            "awarded_inr": None,
             "awarded_on": None,
             "currency_code": quote.currency_code,
             "conversion_excluded": True,
+            "totals_status": "incomplete",
+            "incomplete_reason": "missing_locked_conversion_rate",
         }
 
     invoice_lines = list(quote.invoice_lines or [])
@@ -182,7 +184,8 @@ def build_fy_turnover_control(
             idx = month_index_for_date(fy_start, when)
             if idx is not None:
                 cash_by_month[idx] += amount
-        outstanding += ledger["outstanding_inr"]
+        if ledger["outstanding_inr"] is not None:
+            outstanding += ledger["outstanding_inr"]
 
     months_out: list[dict] = []
     for i, window in enumerate(windows):
@@ -284,6 +287,8 @@ def build_fy_turnover_control(
         ),
         "outstanding_receivables_inr": outstanding.quantize(Decimal("0.01")),
         "excluded_unconverted_quotes": excluded,
+        "totals_status": "incomplete" if excluded else "complete",
+        "incomplete_reason": "missing_locked_conversion_rate" if excluded else None,
         "months": months_out,
         "method_notes": {
             "turnover": (

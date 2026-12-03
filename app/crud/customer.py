@@ -21,6 +21,7 @@ from app.models.sales import (
 
 _SALES_FILTERS = {
     "search",
+    "include_inactive",
     "sales_account_type_id",
     "sales_relationship_status_id",
     "sales_owner_user_id",
@@ -47,7 +48,12 @@ class CRUDCustomer(CRUDBase[Customer, CustomerCreate, CustomerUpdate]):
         filters: dict[str, Any] | None = None,
     ) -> Select[tuple[Customer]]:
         if not filters:
-            return stmt
+            return stmt.where(Customer.is_active.is_(True))
+        include_inactive = bool(filters.get("include_inactive"))
+        if "is_active" in filters:
+            stmt = stmt.where(Customer.is_active.is_(bool(filters.get("is_active"))))
+        elif not include_inactive:
+            stmt = stmt.where(Customer.is_active.is_(True))
         search = filters.get("search")
         country = filters.get("country")
         parent_customer_id = filters.get("parent_customer_id")

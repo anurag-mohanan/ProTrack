@@ -152,6 +152,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
+  const [accountState, setAccountState] = useState<'active' | 'archived'>('active');
   const [country, setCountry] = useState('');
   const [dataQuality, setDataQuality] = useState('');
   const [salesType, setSalesType] = useState('');
@@ -223,6 +224,7 @@ export default function CustomersPage() {
   );
   const listFilters = useMemo(() => {
     const params: Record<string, string> = {};
+    if (accountState === 'archived') params.is_active = 'false';
     if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
     if (country.trim()) params.country = country.trim();
     if (dataQuality) params.data_quality = dataQuality;
@@ -240,7 +242,7 @@ export default function CustomersPage() {
     if (sortKey) params.sort = `${headerSort?.sort === 'desc' ? '-' : ''}${sortKey}`;
     else if (showSales && salesSort) params.sales_sort = salesSort;
     return params;
-  }, [country, dataQuality, debouncedSearch, followUp, salesOwner, salesPriority, salesQualification, salesResearch, salesSort, salesStatus, salesType, showSales, sortModel]);
+  }, [accountState, country, dataQuality, debouncedSearch, followUp, salesOwner, salesPriority, salesQualification, salesResearch, salesSort, salesStatus, salesType, showSales, sortModel]);
 
   const selectionKey = useMemo(() => {
     const { sort: _sort, sales_sort: _salesSort, ...filters } = listFilters;
@@ -708,6 +710,16 @@ export default function CustomersPage() {
       ) : null}
 
       <SearchToolbar sticky>
+        <FormSelect
+          label="Accounts"
+          value={accountState}
+          onChange={(event) => setAccountState(event.target.value === 'archived' ? 'archived' : 'active')}
+          options={[
+            { value: 'active', label: 'Active' },
+            { value: 'archived', label: 'Archived' },
+          ]}
+          sx={{ minWidth: 160 }}
+        />
         <FormField
           label="Search by name, account ID, website, or location"
           value={search}

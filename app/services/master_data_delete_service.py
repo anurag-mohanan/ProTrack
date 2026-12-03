@@ -11,6 +11,15 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ProTrackValidationError
 from app.core.system_roles import SYSTEM_ROLE_NAMES
 from app.models.enums import ActivityAction, EntityType
+from app.models.finance import Quote
+from app.models.sales import (
+    CustomerSalesProfile,
+    SalesAccountActivity,
+    SalesAccountNote,
+    SalesBulkOperationItem,
+    SalesContact,
+    SalesContactNote,
+)
 from app.models.models import (
     Contact,
     Customer,
@@ -104,6 +113,81 @@ def check_customer_delete(db: Session, customer_id: UUID) -> DeleteCheckResponse
     )
     if entries:
         blockers.append(f"{entries} timesheet entr{'y' if entries == 1 else 'ies'}")
+    end_customer_projects = _count(
+        db.scalar(
+            select(func.count())
+            .select_from(Project)
+            .where(Project.end_customer_id == customer_id, Project.is_deleted.is_(False))
+        )
+    )
+    if end_customer_projects:
+        blockers.append(
+            f"{end_customer_projects} project{'s' if end_customer_projects != 1 else ''} where this is the end customer"
+        )
+    children = _count(
+        db.scalar(
+            select(func.count()).select_from(Customer).where(Customer.parent_customer_id == customer_id)
+        )
+    )
+    if children:
+        blockers.append(f"{children} child customer record{'s' if children != 1 else ''}")
+    profiles = _count(
+        db.scalar(
+            select(func.count())
+            .select_from(CustomerSalesProfile)
+            .where(CustomerSalesProfile.customer_id == customer_id)
+        )
+    )
+    if profiles:
+        blockers.append(f"{profiles} sales profile — archive this customer instead of deleting it")
+    sales_contacts = _count(
+        db.scalar(
+            select(func.count()).select_from(SalesContact).where(SalesContact.customer_id == customer_id)
+        )
+    )
+    if sales_contacts:
+        blockers.append(f"{sales_contacts} sales contact{'s' if sales_contacts != 1 else ''}")
+    activities = _count(
+        db.scalar(
+            select(func.count())
+            .select_from(SalesAccountActivity)
+            .where(SalesAccountActivity.customer_id == customer_id)
+        )
+    )
+    if activities:
+        blockers.append(f"{activities} sales activit{'y' if activities == 1 else 'ies'}")
+    notes = _count(
+        db.scalar(
+            select(func.count()).select_from(SalesAccountNote).where(SalesAccountNote.customer_id == customer_id)
+        )
+    )
+    if notes:
+        blockers.append(f"{notes} sales note{'s' if notes != 1 else ''}")
+    contact_notes = _count(
+        db.scalar(
+            select(func.count()).select_from(SalesContactNote).where(SalesContactNote.customer_id == customer_id)
+        )
+    )
+    if contact_notes:
+        blockers.append(f"{contact_notes} sales contact note{'s' if contact_notes != 1 else ''}")
+    bulk_items = _count(
+        db.scalar(
+            select(func.count())
+            .select_from(SalesBulkOperationItem)
+            .where(SalesBulkOperationItem.customer_id == customer_id)
+        )
+    )
+    if bulk_items:
+        blockers.append(f"{bulk_items} sales bulk-change record{'s' if bulk_items != 1 else ''}")
+    quotes = _count(
+        db.scalar(select(func.count()).select_from(Quote).where(Quote.customer_id == customer_id))
+    )
+    if quotes:
+        blockers.append(
+            f"{quotes} finance quote{'s' if quotes != 1 else ''}, including any invoices and payments on them"
+        )
+    if blockers:
+        blockers.append("Archive keeps the customer and its history. Delete is only for a customer with no linked records.")
     return _CheckResult(customer.name, "Customer", blockers).to_response()
 
 

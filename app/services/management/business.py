@@ -36,9 +36,10 @@ class QuoteLedger:
     quote: Quote
     invoices: list[tuple[date, Decimal]]
     payments: list[tuple[date, Decimal]]
-    outstanding: Decimal
-    awarded: Decimal
+    outstanding: Decimal | None
+    awarded: Decimal | None
     awarded_on: date | None
+    conversion_excluded: bool = False
 
 
 def load_ledgers(db: Session, stmt) -> list[QuoteLedger]:
@@ -48,8 +49,15 @@ def load_ledgers(db: Session, stmt) -> list[QuoteLedger]:
     out = []
     for quote in quotes:
         ledger = quote_ledger_inr(db, quote)
-        out.append(QuoteLedger(quote, ledger["invoices"], ledger["payments"], ledger["outstanding_inr"],
-                               ledger["awarded_inr"], ledger["awarded_on"]))
+        out.append(QuoteLedger(
+            quote,
+            ledger["invoices"],
+            ledger["payments"],
+            ledger["outstanding_inr"],
+            ledger["awarded_inr"],
+            ledger["awarded_on"],
+            conversion_excluded=bool(ledger.get("conversion_excluded")),
+        ))
     return out
 
 
@@ -106,7 +114,9 @@ def build_business(db: Session, access: ManagementAccess, filters: CockpitFilter
         return {"visible": False, "reason": FINANCE_DENIED}
     today = today or date.today()
     period = filters.period
-    ledgers = load_ledgers(db, quote_statement(db, filters, access))
+    loaded = load_ledgers(db, quote_statement(db, filters, access))
+    excluded_unconverted = sum(1 for item in loaded if item.conversion_excluded)
+    ledgers = [item for item in loaded if not item.conversion_excluded]
     invoices = [(when, amount, item.quote.customer_id) for item in ledgers for when, amount in item.invoices]
     payments = [(when, amount, item.quote.customer_id) for item in ledgers for when, amount in item.payments]
 
@@ -116,9 +126,9 @@ def build_business(db: Session, access: ManagementAccess, filters: CockpitFilter
     invoiced = total(invoices, period.start, period.end)
     collected = total(payments, period.start, period.end)
     awarded_rows = [item for item in ledgers if item.awarded_on and period.start <= item.awarded_on <= period.end]
-    awarded = sum((item.awarded for item in awarded_rows), ZERO)
+    awarded = sum((item.awarded for item in awarded_rows if item.awarded is not None), ZERO)
     undated_awards = sum(1 for item in ledgers if item.awarded_on is None)
-    outstanding = sum((item.outstanding for item in ledgers), ZERO)
+    outstanding = sum((item.outstanding for item in ledgers if item.outstanding is not None), ZERO)
 
     reference = min(period.end, today)
     fy_start = financial_year_start(reference, period.fy_start_month)
@@ -218,6 +228,11 @@ def build_business(db: Session, access: ManagementAccess, filters: CockpitFilter
         "notes": [
             "Quoted value is not shown separately: ProTrack records no award status, so active quotes are the awarded value.",
             "Amounts are converted to INR at each quote's locked revision rate (the FY turnover rule).",
+            (
+                f"{excluded_unconverted} quote(s) are excluded from these INR totals because no conversion rate is locked."
+                if excluded_unconverted
+                else "Every quote in scope had a locked conversion rate."
+            ),
             "Filters by classification or project manager keep only quotes linked to matching projects.",
         ],
     }

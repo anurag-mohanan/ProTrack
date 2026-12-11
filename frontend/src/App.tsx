@@ -40,8 +40,6 @@ import {
   canViewResourcePlanning,
   canViewWorkload,
   canViewOrganizationChart,
-  canViewSalesContacts,
-  canViewSalesPortfolio,
   canViewSalesProfile,
   canAccessAdministration,
   ROLES,
@@ -209,9 +207,7 @@ const ContactsAdminPage = lazy(() => import('./pages/admin/ContactsPage'));
 const CustomersAdminPage = lazy(() => import('./pages/admin/CustomersPage'));
 const SalesImportPrepPage = lazy(() => import('./pages/admin/SalesImportPrepPage'));
 const SalesExceptionsPage = lazy(() => import('./pages/admin/SalesExceptionsPage'));
-const SalesPortfolioPage = lazy(() => import('./pages/admin/SalesPortfolioPage'));
-const SalesContactsPage = lazy(() => import('./pages/admin/SalesContactsPage'));
-const SalesWorkQueuePage = lazy(() => import('./pages/admin/SalesWorkQueuePage'));
+const SalesCustomersPage = lazy(() => import('./pages/admin/SalesCustomersPage'));
 const DeletedProjectsAdminPage = lazy(() => import('./pages/admin/DeletedProjectsPage'));
 const DeletedUsersAdminPage = lazy(() => import('./pages/admin/DeletedUsersPage'));
 const RebuildTimesheetStatsAdminPage = lazy(
@@ -373,29 +369,17 @@ export default function App() {
                     <Route path="/dashboard" element={<DashboardPage />} />
                     <Route path="/customers" element={<CustomerWorkspaceRoute />} />
                     <Route
-                      path="/sales/contacts"
-                      element={
-                        <SalesPageRoute allow={canViewSalesContacts}>
-                          <SalesContactsPage />
-                        </SalesPageRoute>
-                      }
-                    />
-                    <Route
-                      path="/sales/portfolio"
-                      element={
-                        <SalesPageRoute allow={canViewSalesPortfolio}>
-                          <SalesPortfolioPage />
-                        </SalesPageRoute>
-                      }
-                    />
-                    <Route
-                      path="/sales/work-queue"
+                      path="/sales/customers"
                       element={
                         <SalesPageRoute allow={canViewSalesProfile}>
-                          <SalesWorkQueuePage />
+                          <SalesCustomersPage />
                         </SalesPageRoute>
                       }
                     />
+                    <Route path="/sales/contacts" element={<Navigate to="/sales/customers" replace />} />
+                    <Route path="/sales/portfolio" element={<Navigate to="/sales/customers" replace />} />
+                    <Route path="/sales/work-queue" element={<Navigate to="/sales/customers" replace />} />
+                    <Route path="/sales/pipeline" element={<Navigate to="/sales/customers" replace />} />
                     <Route element={<ModuleRoute module={MODULE_ARCHIVED_PROJECTS} redirectTo="/projects" />}>
                       <Route path="/projects/archived" element={<ArchivedProjectsPage />} />
                     </Route>
@@ -991,30 +975,9 @@ export default function App() {
                           </LazyAdminPage>
                         }
                       />
-                      <Route
-                        path="/admin/sales-work-queue"
-                        element={
-                          <LazyAdminPage>
-                            <SalesWorkQueuePage />
-                          </LazyAdminPage>
-                        }
-                      />
-                      <Route
-                        path="/admin/sales-contacts"
-                        element={
-                          <LazyAdminPage>
-                            <SalesContactsPage />
-                          </LazyAdminPage>
-                        }
-                      />
-                      <Route
-                        path="/admin/sales-portfolio"
-                        element={
-                          <LazyAdminPage>
-                            <SalesPortfolioPage />
-                          </LazyAdminPage>
-                        }
-                      />
+                      <Route path="/admin/sales-work-queue" element={<Navigate to="/sales/customers" replace />} />
+                      <Route path="/admin/sales-contacts" element={<Navigate to="/sales/customers" replace />} />
+                      <Route path="/admin/sales-portfolio" element={<Navigate to="/sales/customers" replace />} />
                       <Route
                         path="/admin/sales-exceptions"
                         element={

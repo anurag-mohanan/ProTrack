@@ -12,8 +12,9 @@ export type ModuleHome = {
 export function resolveModuleHome(pathname: string): ModuleHome | null {
   const path = pathname.replace(/\/+$/, '') || '/';
 
+  if (path === '/sales/customers') return null;
   if (path.startsWith('/sales/')) {
-    return { homePath: '/customers', homeLabel: 'Accounts' };
+    return { homePath: '/sales/customers', homeLabel: 'Customers' };
   }
 
   if (path.startsWith('/hr/') && path !== '/hr') {

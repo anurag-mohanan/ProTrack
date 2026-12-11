@@ -832,6 +832,9 @@ class Customer(Base, TimestampMixin, TenantMixin):
     state: Mapped[Optional[str]] = mapped_column(String(100))
     city: Mapped[Optional[str]] = mapped_column(String(100))
     website: Mapped[Optional[str]] = mapped_column(String(255))
+    linkedin_url: Mapped[Optional[str]] = mapped_column(String(500))
+    industry: Mapped[Optional[str]] = mapped_column(String(120))
+    customer_since: Mapped[Optional[date]] = mapped_column(Date)
     tax_registration_number: Mapped[Optional[str]] = mapped_column(String(100))
     parent_customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("customers.id"), nullable=True
@@ -882,6 +885,7 @@ class Contact(Base, TimestampMixin, TenantMixin):
     email: Mapped[Optional[str]] = mapped_column(String(255))
     phone: Mapped[Optional[str]] = mapped_column(String(50))
     job_title: Mapped[Optional[str]] = mapped_column(String(100))
+    linkedin_url: Mapped[Optional[str]] = mapped_column(String(500))
     is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     contact_type_id: Mapped[Optional[uuid.UUID]] = mapped_column(

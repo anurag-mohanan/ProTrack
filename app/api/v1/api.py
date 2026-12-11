@@ -48,6 +48,8 @@ from app.api.v1 import (
     sales_profile,
     sales_allocation,
     sales_contacts,
+    sales_opportunities,
+    sales_customer_directory,
     sales_work_queue,
     sales_queue,
     sales_work,
@@ -180,6 +182,8 @@ api_router.include_router(sales_queue.router)
 api_router.include_router(sales_allocation.router)
 api_router.include_router(sales_contacts.router)
 api_router.include_router(sales_work_queue.router)
+api_router.include_router(sales_opportunities.router)
+api_router.include_router(sales_customer_directory.router)
 api_router.include_router(sales_import.router)
 api_router.include_router(emails.router)
 api_router.include_router(preferences.router)

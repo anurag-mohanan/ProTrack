@@ -44,9 +44,11 @@ const ROUTE_LABELS: Record<string, string> = {
   '/admin/users': 'Users',
   '/admin/deleted-users': 'Deleted Users',
   '/customers': 'Accounts',
+  '/sales/customers': 'Customers',
   '/sales/contacts': 'Sales contacts',
   '/sales/portfolio': 'Sales portfolios',
   '/sales/work-queue': 'Sales work queue',
+  '/sales/pipeline': 'Sales pipeline',
   '/admin/customers': 'Customers',
   '/admin/sales-portfolio': 'Sales portfolios',
   '/admin/sales-contacts': 'Sales contacts',
@@ -121,10 +123,7 @@ function resolveBreadcrumbs(pathname: string, projectLabel?: string | null): Bre
       ];
     }
     if (pathname.startsWith('/sales/')) {
-      return [
-        { label: 'Accounts', to: '/customers' },
-        { label: ROUTE_LABELS[pathname] },
-      ];
+      return [{ label: ROUTE_LABELS[pathname] }];
     }
     if (pathname.startsWith('/hr/') && pathname !== '/hr') {
       return [

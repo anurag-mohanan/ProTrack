@@ -18,6 +18,7 @@ import BarChartOutlinedIcon from '@mui/icons-material/BarChartOutlined';
 import type { GridColDef, GridRowSelectionModel, GridSortModel } from '@mui/x-data-grid';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../../components/common/PageHeader';
+import { SalesWorkspaceHeader } from '../../components/sales/SalesWorkspaceHeader';
 import { PageContainer } from '../../components/common/PageContainer';
 import { ServerPaginatedDataGrid } from '../../components/common/ServerPaginatedDataGrid';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -59,7 +60,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useOpenCreateFromQuery } from '../../hooks/useOpenCreateFromQuery';
 import { formatCellValue, formatDateTime } from '../../utils/format';
 import { optionalString, optionalUuid, validateRequiredFields } from '../../utils/formValues';
-import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canChangeSalesQualification, canChangeSalesResearch, canEditSalesIntelligence, canAddSalesNote, canCreateSalesActivity, canUpdateSalesActivity, canConfigureSalesLookups, canSaveSalesView, canManageSharedSalesViews, canViewSalesPortfolio, canCreateSalesContact, canViewSalesContacts } from '../../utils/permissions';
+import { accessContextFromUser, canDeleteRecords, canViewSalesProfile, canCreateSalesProfile, canEditSalesProfile, canAssignSalesOwner, canChangeSalesAccountType, canChangeSalesRelationshipStatus, canChangeSalesPriority, canChangeSalesQualification, canChangeSalesResearch, canEditSalesIntelligence, canAddSalesNote, canCreateSalesActivity, canUpdateSalesActivity, canConfigureSalesLookups, canSaveSalesView, canManageSharedSalesViews, canCreateSalesContact, canViewSalesContacts } from '../../utils/permissions';
 import { useAuth } from '../../context/AuthContext';
 import { DATA_GRID_ACTIONS_COLUMN_WIDTH } from '../../theme/componentStyles';
 
@@ -606,6 +607,7 @@ export default function CustomersPage() {
 
   return (
     <PageContainer>
+      <SalesWorkspaceHeader />
       <PageHeader
         title="Customers"
         subtitle="Manage customer records and relationships"
@@ -626,26 +628,6 @@ export default function CustomersPage() {
           <Link component={RouterLink} to="/admin/sales-exceptions">
             Review held accounts
           </Link>
-          {canViewSalesPortfolio(access) ? (
-            <>
-              {' · '}
-              <Link component={RouterLink} to="/sales/portfolio">
-                Open portfolio allocation
-              </Link>
-            </>
-          ) : null}
-          {canViewSalesContacts(access) ? (
-            <>
-              {' · '}
-              <Link component={RouterLink} to="/sales/contacts">
-                Open sales contacts
-              </Link>
-              {' · '}
-              <Link component={RouterLink} to="/sales/work-queue">
-                Open the work queue
-              </Link>
-            </>
-          ) : null}
           . A dry run writes nothing. Exception review does not import the held accounts.
         </Typography>
       ) : null}

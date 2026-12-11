@@ -101,10 +101,7 @@ export const ADMIN_CREATE_ACTIONS: AdminCreateAction[] = [
 
 export const ADMIN_MANAGE_ITEMS: AdminHubItem[] = [
   { id: 'users', title: 'Users', description: 'Accounts, roles, and access.', icon: PeopleIcon, path: '/admin/users' },
-  { id: 'customers', title: 'Customers', description: 'Customer organisations.', icon: BusinessIcon, path: '/admin/customers' },
-  { id: 'sales-portfolio', title: 'Sales portfolios', description: 'Account allocation and owner portfolios.', icon: BusinessIcon, path: '/admin/sales-portfolio' },
-  { id: 'sales-contacts', title: 'Sales contacts', description: 'People and decision makers at target accounts.', icon: ContactPhoneIcon, path: '/admin/sales-contacts' },
-  { id: 'sales-work-queue', title: 'Sales work queue', description: 'Follow-ups due on accounts and contacts.', icon: ContactPhoneIcon, path: '/admin/sales-work-queue' },
+  { id: 'customers', title: 'Customers', description: 'Customer organisations.', icon: BusinessIcon, path: '/sales/customers' },
   { id: 'contacts', title: 'Contacts', description: 'Customer contact people.', icon: ContactPhoneIcon, path: '/admin/contacts' },
   { id: 'teams', title: 'Teams', description: 'Engineering teams and leads.', icon: GroupsIcon, path: '/admin/teams' },
   {

@@ -94,6 +94,7 @@ import {
   SPECIAL_SET_SALES_ALLOCATION_TARGET,
   SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
   SPECIAL_VIEW_SALES_CONTACTS,
+  SPECIAL_EXPORT_SALES_OPPORTUNITIES,
   SPECIAL_CREATE_SALES_CONTACT,
   SPECIAL_EDIT_SALES_CONTACT,
   SPECIAL_ASSIGN_SALES_CONTACT_OWNER,
@@ -287,6 +288,7 @@ const DEFAULT_SPECIAL_BY_ROLE: Record<string, SpecialPermissionKey[]> = {
     SPECIAL_EXECUTE_SALES_ALLOCATION,
     SPECIAL_SET_SALES_ALLOCATION_TARGET,
     SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+    SPECIAL_EXPORT_SALES_OPPORTUNITIES,
     SPECIAL_VIEW_SALES_CONTACTS,
     SPECIAL_CREATE_SALES_CONTACT,
     SPECIAL_EDIT_SALES_CONTACT,
@@ -626,6 +628,7 @@ export function resolveSpecialPermissions(ctx: AccessContext): SpecialPermission
     SPECIAL_EXECUTE_SALES_ALLOCATION,
     SPECIAL_SET_SALES_ALLOCATION_TARGET,
     SPECIAL_VIEW_SALES_ALLOCATION_HISTORY,
+    SPECIAL_EXPORT_SALES_OPPORTUNITIES,
     SPECIAL_VIEW_SALES_CONTACTS,
     SPECIAL_CREATE_SALES_CONTACT,
     SPECIAL_EDIT_SALES_CONTACT,
@@ -1002,6 +1005,10 @@ export function canViewSalesProfile(roleNameOrContext: string | AccessContext): 
   return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_VIEW_SALES_PROFILE);
 }
 
+export function canExportSalesOpportunities(roleNameOrContext: string | AccessContext): boolean {
+  return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_EXPORT_SALES_OPPORTUNITIES);
+}
+
 export function canCreateSalesProfile(roleNameOrContext: string | AccessContext): boolean {
   return userHasSpecial(toAccessContext(roleNameOrContext), SPECIAL_CREATE_SALES_PROFILE);
 }
@@ -1185,32 +1192,26 @@ export function listSalesWorkspaceViews(
 ): SalesWorkspaceView[] {
   const ctx = toAccessContext(roleNameOrContext);
   if (!canViewSalesProfile(ctx)) return [];
-  const views: SalesWorkspaceView[] = [
-    { id: 'accounts', label: 'Accounts', path: '/customers' },
-  ];
-  if (canViewSalesContacts(ctx)) {
-    views.push({ id: 'contacts', label: 'Contacts', path: '/sales/contacts' });
-  }
-  if (canViewSalesPortfolio(ctx)) {
-    views.push({ id: 'portfolio', label: 'Portfolio', path: '/sales/portfolio' });
-  }
-  views.push({ id: 'queue', label: 'Work queue', path: '/sales/work-queue' });
-  return views;
+  return [{ id: 'accounts', label: 'Customers', path: '/sales/customers' }];
 }
 
-/** Sidebar entries for the implemented sales pages. Visibility uses existing sales permissions. */
+const SALES_NAV_ICONS: Record<string, SvgIconComponent> = {
+  accounts: BusinessRoundedIcon,
+  pipeline: TimelineRoundedIcon,
+  contacts: GroupsRoundedIcon,
+  portfolio: AccountTreeRoundedIcon,
+  queue: FactCheckRoundedIcon,
+};
+
+/** One sidebar link per Sales view, so Pipeline is reachable without the accounts-page header. */
 export function getSalesNavItems(roleNameOrContext: string | AccessContext): MainNavItem[] {
-  const views = listSalesWorkspaceViews(roleNameOrContext);
-  if (!views.length) return [];
-  return [
-    {
-      module: MODULE_DASHBOARD,
-      path: '/customers',
-      icon: BusinessRoundedIcon,
-      label: 'Sales',
-      activePaths: views.map((view) => view.path),
-    },
-  ];
+  return listSalesWorkspaceViews(roleNameOrContext).map((view) => ({
+    module: MODULE_DASHBOARD,
+    path: view.path,
+    icon: SALES_NAV_ICONS[view.id] ?? BusinessRoundedIcon,
+    label: view.label,
+    activePaths: [view.path],
+  }));
 }
 
 function buildSectionNavItems(

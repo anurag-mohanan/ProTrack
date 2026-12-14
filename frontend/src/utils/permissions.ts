@@ -1245,7 +1245,38 @@ function buildSectionNavItems(
 export function getOperationsSectionNavItems(
   roleNameOrContext: string | AccessContext,
 ): MainNavItem[] {
-  return buildSectionNavItems(toAccessContext(roleNameOrContext), OPERATIONS_SECTION_NAV);
+  const ctx = toAccessContext(roleNameOrContext);
+  const items = buildSectionNavItems(ctx, OPERATIONS_SECTION_NAV).filter(
+    (item) => item.path !== '/analytics' && item.path !== '/predictive',
+  );
+  const modules = new Set(resolveModules(ctx));
+  const children: { label: string; path: string }[] = [];
+  if (modules.has(MODULE_REPORTS_ANALYTICS) || modules.has(MODULE_REPORTS)) {
+    children.push({ label: 'Analytics', path: '/analytics' });
+  }
+  if (canViewReports(ctx)) {
+    children.push({ label: 'Predictive Intelligence', path: '/predictive' });
+  }
+  const financeIndex = items.findIndex((item) => item.path === '/finance');
+  if (financeIndex >= 0 && children.length) {
+    items[financeIndex] = {
+      ...items[financeIndex],
+      children,
+      activePaths: ['/finance', '/analytics', '/reports', '/predictive'],
+    };
+    return items;
+  }
+  if (children.length) {
+    items.unshift({
+      module: MODULE_DASHBOARD,
+      path: children[0].path,
+      icon: InsightsRoundedIcon,
+      label: 'Analytics & Predictive Intelligence',
+      children,
+      activePaths: children.map((child) => child.path),
+    });
+  }
+  return items;
 }
 
 export function getHrSectionNavItems(

@@ -443,13 +443,10 @@ export function AppSidebar({
             >
               <List disablePadding>
                 {operationsItems.map((item) => (
-                  <NavButton
+                  <ITNavGroup
                     key={item.path}
-                    path={item.path}
-                    label={item.label}
-                    icon={item.icon}
-                    end={navItemNeedsExactMatch(item.path, allNavPaths)}
-                    forceActive={Boolean(item.activePaths?.includes(location.pathname))}
+                    item={item}
+                    allNavPaths={allNavPaths}
                     onNavigate={onMobileClose}
                   />
                 ))}

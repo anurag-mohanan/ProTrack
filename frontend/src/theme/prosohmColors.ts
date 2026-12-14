@@ -5,9 +5,9 @@
 
 export const prosohmColors = {
   primary: {
-    main: '#2563eb',
-    light: '#60a5fa',
-    dark: '#1d4ed8',
+    main: '#2878E5',
+    light: '#7AABF2',
+    dark: '#1B5FBF',
     contrastText: '#ffffff',
   },
   secondary: {
@@ -48,14 +48,14 @@ export const prosohmColors = {
   },
   neutral: {
     white: '#ffffff',
-    background: '#f4f7fb',
+    background: '#F7F8FC',
     surface: '#ffffff',
     card: '#ffffff',
     sidebar: '#0f172a',
     sidebarDark: '#0b1220',
     header: '#ffffff',
-    border: '#e5e5e5',
-    borderLight: '#eaeff5',
+    border: '#DCE5F1',
+    borderLight: '#EEF2FA',
     divider: '#dee2e6',
     hover: 'rgba(26, 188, 156, 0.08)',
     selected: 'rgba(26, 188, 156, 0.14)',
@@ -63,8 +63,8 @@ export const prosohmColors = {
     sidebarDivider: 'rgba(255, 255, 255, 0.08)',
     sidebarOverlayTop: 'rgba(255, 255, 255, 0.03)',
     sidebarOverlayBottom: 'rgba(0, 0, 0, 0.08)',
-    textPrimary: '#2c3e50',
-    textSecondary: '#6c757d',
+    textPrimary: '#182B49',
+    textSecondary: '#68758B',
     textMuted: '#94a3b8',
     textOnDark: '#ffffff',
     textOnDarkMuted: 'rgba(255, 255, 255, 0.72)',

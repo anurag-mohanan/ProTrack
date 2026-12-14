@@ -5,7 +5,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { navigateWithBack } from '../hooks/useBackNavigation';
 import { useOpenCreateFromQuery } from '../hooks/useOpenCreateFromQuery';
 import { designTokens } from '../theme/designTokens';
@@ -34,6 +34,7 @@ import { ProjectClassificationFilterStrip } from '../components/projects/command
 import { ProjectQuickFilterStrip } from '../components/projects/command-center/ProjectQuickFilterStrip';
 import { ProjectStreamCards } from '../components/projects/command-center/ProjectStreamCards';
 import { ProjectWorkspaceViewSwitch } from '../components/projects/ProjectWorkspaceViewSwitch';
+import PlanningBoardPage from './PlanningBoardPage';
 import { ProsohmButton } from '../components/ui/ProsohmButton';
 import { FilterDrawer, FilterToolbar } from '../components/ui/design-system';
 import { QUERY_STALE_TIMES } from '../config/queryConfig';
@@ -870,7 +871,11 @@ export function ProjectsPage() {
     !searchParamsHaveDeepLinks(searchParams);
 
   if (openPlanningBoard) {
-    return <Navigate to="/planning-board" replace />;
+    return (
+      <Box sx={{ height: 'calc(100dvh - 112px)', minHeight: 560, display: 'flex', flexDirection: 'column' }}>
+        <PlanningBoardPage />
+      </Box>
+    );
   }
 
   if (projectsQuery.error) {

@@ -2,7 +2,7 @@ import { Box, Button, Chip, LinearProgress, Stack, Tooltip, Typography } from '@
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { MODULE_PROJECTS } from '../config/accessControl';
 import { accessContextFromUser, userHasModule } from '../utils/permissions';
@@ -24,12 +24,17 @@ import {
 } from '../utils/planningBoardRoom';
 
 const WALL = {
-  panel: 'rgba(30, 41, 59, 0.94)',
-  panelBorder: 'rgba(148, 163, 184, 0.22)',
-  text: '#f8fafc',
-  muted: 'rgba(203, 213, 225, 0.88)',
-  soft: 'rgba(148, 163, 184, 0.14)',
+  panel: '#FFFFFF',
+  panelBorder: '#DCE5F1',
+  text: '#182B49',
+  muted: '#68758B',
+  soft: '#EEF2FA',
 } as const;
+
+export function teamHasActiveProjects(team: { active_count?: number; projects: { execution_status?: string | null }[] }) {
+  const active = team.active_count ?? team.projects.filter((project) => (project.execution_status ?? '').toLowerCase() !== 'on_hold').length;
+  return active > 0;
+}
 
 const RAIL_ROW_PX = 42;
 const RAIL_SECTION_HEADER_PX = 28;
@@ -201,7 +206,7 @@ function CompactDeliveryList({
             px: 0.9,
             py: 0.45,
             borderRadius: 1,
-            bgcolor: tone === 'danger' ? 'rgba(220, 38, 38, 0.12)' : 'rgba(37, 99, 235, 0.10)',
+            bgcolor: tone === 'danger' ? '#FEF2F2' : '#DDF6FA',
             borderLeft: `3px solid ${
               tone === 'danger' ? designTokens.semantic.danger : designTokens.semantic.primary
             }`,
@@ -253,8 +258,6 @@ function ProjectRow({ project }: { project: WallProjectCard }) {
   const percent = Math.max(0, Math.min(100, Math.round(Number(project.progress_percent ?? 0))));
   const quoted = formatHours(project.quoted_hours);
   const actual = formatHours(project.actual_hours);
-  const part = (project.part_description || '').trim();
-  const customer = (project.customer_name || '').trim();
   const designer = (project.designer_name || '').trim();
   const surfacer = (project.surfacer_name || '').trim();
 
@@ -262,73 +265,56 @@ function ProjectRow({ project }: { project: WallProjectCard }) {
     <Box
       sx={{
         px: 1,
-        py: 0.7,
+        py: 0.75,
         borderRadius: 1.25,
-        bgcolor: WALL.soft,
-        borderLeft: `4px solid ${health.main}`,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 0.15,
+        bgcolor: '#FFFFFF',
+        border: `1px solid ${WALL.panelBorder}`,
+        borderLeft: `3px solid ${health.main}`,
         minWidth: 0,
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Tooltip title={project.tool_number}>
-          <Typography
-            sx={{ fontWeight: 800, color: WALL.text, fontSize: '0.95rem', lineHeight: 1.2, wordBreak: 'break-word' }}
-          >
-            {project.tool_number}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Tooltip title={project.tool_number}>
+            <Typography sx={{ fontWeight: 800, color: WALL.text, fontSize: '0.95rem', lineHeight: 1.2 }}>
+              {project.tool_number}
+            </Typography>
+          </Tooltip>
+          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.35 }}>
+            Quoted {quoted}h · Actual {actual}h
           </Typography>
-        </Tooltip>
-        <Typography sx={{ color: WALL.muted, fontWeight: 700, fontSize: '0.68rem', whiteSpace: 'nowrap' }}>
-          {project.due_date ? formatDate(project.due_date) : 'No due date'}
-        </Typography>
-      </Stack>
-      {part ? (
-        <Tooltip title={part}>
-          <Typography
+          <Typography sx={{ color: WALL.muted, fontSize: '0.66rem', fontWeight: 700 }}>
+            {milestoneLabel(project, percent)}
+          </Typography>
+          <LinearProgress
+            variant="determinate"
+            value={percent}
+            aria-label={milestoneLabel(project, percent)}
             sx={{
-              color: WALL.text,
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              lineHeight: 1.25,
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
+              height: 4,
+              borderRadius: 999,
+              mt: 0.4,
+              bgcolor: '#E9E5FF',
+              '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: health.main },
             }}
-          >
-            {part}
+          />
+        </Box>
+        <Box sx={{ textAlign: 'right', minWidth: 108, maxWidth: '46%' }}>
+          <Typography sx={{ color: WALL.muted, fontWeight: 700, fontSize: '0.68rem', whiteSpace: 'nowrap' }}>
+            {project.due_date ? formatDate(project.due_date) : 'No due date'}
           </Typography>
-        </Tooltip>
-      ) : null}
-      <Typography sx={{ color: WALL.text, fontSize: '0.75rem', fontWeight: 700, lineHeight: 1.3 }}>
-        {customer || 'No customer'}
-      </Typography>
-      <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600, lineHeight: 1.35 }}>
-        Designer: {designer || 'Unassigned'}
-      </Typography>
-      <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600, lineHeight: 1.35 }}>
-        Surfacer: {surfacer || '—'}
-      </Typography>
-      <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, lineHeight: 1.35 }}>
-        Quoted {quoted}h · Actual {actual}h
-      </Typography>
-      <Typography sx={{ color: WALL.muted, fontSize: '0.66rem', fontWeight: 700, lineHeight: 1.3 }}>
-        {milestoneLabel(project, percent)}
-      </Typography>
-      <LinearProgress
-        variant="determinate"
-        value={percent}
-        aria-label={milestoneLabel(project, percent)}
-        sx={{
-          height: 5,
-          borderRadius: 999,
-          mt: 0.25,
-          bgcolor: 'rgba(15, 23, 42, 0.55)',
-          '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: health.main },
-        }}
-      />
+          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.45 }} noWrap title={designer || 'Unassigned'}>
+            Designer
+          </Typography>
+          <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap title={designer || 'Unassigned'}>
+            {designer || 'Unassigned'}
+          </Typography>
+          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.25 }}>Surfacer</Typography>
+          <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap title={surfacer || 'Unassigned'}>
+            {surfacer || 'Unassigned'}
+          </Typography>
+        </Box>
+      </Stack>
     </Box>
   );
 }
@@ -349,7 +335,7 @@ function SubcategoryLabel({ label, count }: { label: string; count: number }) {
         position: 'sticky',
         top: 0,
         zIndex: 1,
-        bgcolor: 'rgba(15, 23, 42, 0.92)',
+        bgcolor: '#F7F8FC',
       }}
     >
       <Typography
@@ -394,7 +380,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
         flexDirection: 'column',
         p: 1,
         borderRadius: 1.5,
-        bgcolor: 'rgba(15, 23, 42, 0.55)',
+        bgcolor: '#F7F8FC',
         border: `1px solid ${WALL.panelBorder}`,
         overflow: 'hidden',
       }}
@@ -407,7 +393,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
           <Chip
             size="small"
             label={`${workingCount} active`}
-            sx={{ height: 22, fontWeight: 800, bgcolor: 'rgba(37, 99, 235, 0.22)', color: '#93c5fd' }}
+            sx={{ height: 22, fontWeight: 800, bgcolor: '#DDF6FA', color: '#182B49' }}
           />
           {holdCount > 0 ? (
             <Chip
@@ -416,8 +402,8 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
               sx={{
                 height: 22,
                 fontWeight: 800,
-                bgcolor: 'rgba(148, 163, 184, 0.22)',
-                color: '#cbd5e1',
+                bgcolor: '#EEF2FA',
+                color: '#68758B',
               }}
             />
           ) : null}
@@ -496,7 +482,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
               placeItems: 'center',
               borderRadius: 1.25,
               border: `1px dashed ${WALL.panelBorder}`,
-              bgcolor: 'rgba(15, 23, 42, 0.35)',
+              bgcolor: '#FFFFFF',
               px: 1.5,
               py: 2,
             }}
@@ -516,6 +502,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
 
 export default function PlanningBoardPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const canOpenProjects = userHasModule(accessContextFromUser(user), MODULE_PROJECTS);
   const [searchParams] = useSearchParams();
@@ -573,7 +560,7 @@ export default function PlanningBoardPage() {
     ? new Date(data.refreshed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '—';
 
-  const visibleTeams = teamsLive;
+  const visibleTeams = teamsLive.filter(teamHasActiveProjects);
   const totalVisibleProjects = visibleTeams.reduce((sum, team) => sum + team.projects.length, 0);
   const roomLabel = roomName || (selectedTeamIds ? 'Custom room filter' : 'All company teams');
 
@@ -612,7 +599,7 @@ export default function PlanningBoardPage() {
         )}
         {canOpenProjects ? (
           <ProjectWorkspaceViewSwitch
-            tone="dark"
+            tone="light"
             value="board"
             onChange={(next) => {
               if (next === 'list') navigate('/projects?view=list');
@@ -664,7 +651,7 @@ export default function PlanningBoardPage() {
           accent={designTokens.semantic.success}
           rightSlot={
             <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 700 }}>
-              {totalVisibleProjects} tools · empty teams stay visible
+              {totalVisibleProjects} tools · teams without active work stay hidden
             </Typography>
           }
         >
@@ -691,7 +678,9 @@ export default function PlanningBoardPage() {
             </Box>
           ) : (
             <Typography sx={{ color: WALL.muted }}>
-              No teams selected for this room. Use <strong>Room teams</strong> to choose displays.
+              {teamsLive.length
+                ? 'No teams have active projects. On-hold work stays available in the Projects List.'
+                : 'No teams selected for this room. Use Room teams to choose displays.'}
             </Typography>
           )}
         </PanelShell>
@@ -740,7 +729,7 @@ export default function PlanningBoardPage() {
           if (teamsParam) params.set('teams', teamsParam);
           navigate(
             {
-              pathname: '/planning-board',
+              pathname: location.pathname,
               search: params.toString() ? `?${params.toString()}` : '',
             },
             { replace: true },

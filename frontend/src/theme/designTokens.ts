@@ -28,7 +28,7 @@ export const designTokens = {
     slow: '0.32s ease',
   },
   semantic: {
-    primary: '#2563eb',
+    primary: '#2878E5',
     primarySoft: '#eff6ff',
     success: '#16a34a',
     successSoft: '#f0fdf4',

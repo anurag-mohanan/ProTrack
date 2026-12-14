@@ -38,8 +38,8 @@ export function PlanningBoardLayout() {
         height: '100dvh',
         maxHeight: '100dvh',
         overflow: 'hidden',
-        bgcolor: designTokens.semantic.sidebar,
-        color: '#f8fafc',
+        bgcolor: '#F7F8FC',
+        color: '#182B49',
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -49,8 +49,8 @@ export function PlanningBoardLayout() {
         elevation={0}
         sx={{
           flexShrink: 0,
-          bgcolor: 'rgba(15, 23, 42, 0.98)',
-          borderBottom: '1px solid rgba(148, 163, 184, 0.22)',
+          bgcolor: '#FFFFFF',
+          borderBottom: '1px solid #DCE5F1',
         }}
       >
         <Toolbar
@@ -83,7 +83,7 @@ export function PlanningBoardLayout() {
               fontWeight: 800,
               fontSize: { xs: '1.05rem', md: '1.25rem' },
               letterSpacing: '-0.02em',
-              color: '#f8fafc',
+              color: '#182B49',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -112,9 +112,9 @@ export function PlanningBoardLayout() {
               fontWeight: 800,
               fontSize: '0.75rem',
               letterSpacing: 1,
-              bgcolor: 'rgba(22, 163, 74, 0.18)',
-              color: '#86efac',
-              border: '1px solid rgba(134, 239, 172, 0.35)',
+              bgcolor: '#F0FDF4',
+              color: '#166534',
+              border: '1px solid #BBF7D0',
               '& .MuiChip-icon': { color: 'inherit' },
             }}
           />
@@ -123,7 +123,7 @@ export function PlanningBoardLayout() {
             variant="body2"
             sx={{
               display: { xs: 'none', lg: 'block' },
-              color: 'rgba(226, 232, 240, 0.8)',
+              color: '#68758B',
               fontWeight: 600,
               fontSize: '0.9rem',
               whiteSpace: 'nowrap',
@@ -139,8 +139,8 @@ export function PlanningBoardLayout() {
             onClick={() => navigate(homePath)}
             sx={{
               display: { xs: 'none', sm: 'inline-flex' },
-              color: '#e2e8f0',
-              borderColor: 'rgba(148, 163, 184, 0.45)',
+              color: '#182B49',
+              borderColor: '#DCE5F1',
               fontWeight: 700,
               py: 0.25,
               '&:hover': {
@@ -155,7 +155,7 @@ export function PlanningBoardLayout() {
           <Typography
             sx={{
               display: { xs: 'none', md: 'block' },
-              color: 'rgba(226, 232, 240, 0.75)',
+              color: '#68758B',
               fontWeight: 600,
               fontSize: '0.85rem',
               maxWidth: 140,
@@ -169,7 +169,7 @@ export function PlanningBoardLayout() {
           <Button
             size="small"
             onClick={() => void handleLogout()}
-            sx={{ color: 'rgba(226, 232, 240, 0.9)', fontWeight: 600, minWidth: 0 }}
+            sx={{ color: '#182B49', fontWeight: 600, minWidth: 0 }}
           >
             Sign out
           </Button>

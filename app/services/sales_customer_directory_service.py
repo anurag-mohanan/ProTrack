@@ -32,6 +32,23 @@ def normalize_external_url(value: str | None) -> str | None:
     return text
 
 
+def _eligible_owner(db: Session, user_id: uuid.UUID) -> User:
+    user = db.get(User, user_id)
+    if user is None or not user.is_active or user.is_deleted:
+        raise ProTrackValidationError("Choose an active user as the customer owner")
+    return user
+
+
+def search_owners(db: Session, *, search: str | None) -> dict:
+    stmt = select(User).where(User.is_active.is_(True), User.is_deleted.is_(False))
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        full_name = User.first_name + " " + User.last_name
+        stmt = stmt.where(or_(User.first_name.ilike(term), User.last_name.ilike(term), full_name.ilike(term), User.email.ilike(term)))
+    rows = list(db.scalars(stmt.order_by(User.last_name.asc(), User.first_name.asc()).limit(20)).all())
+    return {"items": [{"id": row.id, "label": _person(row) or row.email, "email": row.email} for row in rows]}
+
+
 def _person(user: User | None) -> str | None:
     if user is None:
         return None
@@ -252,7 +269,7 @@ def create_customer(db: Session, actor: User, payload: dict) -> dict:
         _add_contact(db, customer, payload, primary=True)
     if payload.get("owner_user_id"):
         profile = _profile(db, customer)
-        profile.owner_user_id = uuid.UUID(str(payload["owner_user_id"]))
+        profile.owner_user_id = _eligible_owner(db, uuid.UUID(str(payload["owner_user_id"]))).id
     db.commit()
     return get_customer(db, customer.id)
 
@@ -277,12 +294,18 @@ def update_customer(db: Session, actor: User, customer_id: uuid.UUID, changes: d
     if "owner_user_id" in changes:
         profile = _profile(db, customer)
         previous = profile.owner_user_id
-        profile.owner_user_id = uuid.UUID(str(changes["owner_user_id"])) if changes["owner_user_id"] else None
+        if changes["owner_user_id"]:
+            owner = _eligible_owner(db, uuid.UUID(str(changes["owner_user_id"])))
+            profile.owner_user_id = owner.id
+        else:
+            profile.owner_user_id = None
         if previous != profile.owner_user_id:
+            previous_name = _person(db.get(User, previous) if previous else None) or "unassigned"
+            next_name = _person(db.get(User, profile.owner_user_id) if profile.owner_user_id else None) or "unassigned"
             db.add(SalesAccountNote(
                 customer_id=customer.id,
                 author_id=actor.id,
-                body=f"Customer owner changed from {previous or 'unassigned'} to {profile.owner_user_id or 'unassigned'}.",
+                body=f"Customer owner changed from {previous_name} to {next_name}.",
             ))
     db.commit()
     return get_customer(db, customer.id)
@@ -339,6 +362,16 @@ def update_contact(db: Session, customer_id: uuid.UUID, contact_id: uuid.UUID, c
     for source, target in (("job_title", "job_title"), ("email", "email"), ("phone", "phone")):
         if source in changes:
             setattr(contact, target, changes[source] or None)
+    if changes.get("email"):
+        duplicate = db.scalar(
+            select(Contact).where(
+                Contact.customer_id == customer_id,
+                Contact.id != contact.id,
+                func.lower(Contact.email) == str(changes["email"]).strip().lower(),
+            )
+        )
+        if duplicate is not None:
+            raise ProTrackValidationError("This contact email is already on the customer")
     if "linkedin_url" in changes:
         contact.linkedin_url = normalize_external_url(changes["linkedin_url"])
     if changes.get("is_primary"):

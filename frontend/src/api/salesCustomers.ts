@@ -66,8 +66,11 @@ export type DirectoryFilters = {
   activity?: string;
 };
 
+export type OwnerOption = { id: string; label: string; email: string };
+
 export const salesCustomersApi = {
   list: (params: DirectoryFilters) => apiClient.get<DirectoryPage>('/sales/customers', { params }).then((r) => r.data),
+  owners: (search?: string) => apiClient.get<{ items: OwnerOption[] }>('/sales/customers/owners', { params: { search: search || undefined } }).then((r) => r.data),
   get: (id: string) => apiClient.get<DirectoryCustomer>(`/sales/customers/${id}`).then((r) => r.data),
   create: (body: Record<string, unknown>) => apiClient.post<DirectoryCustomer>('/sales/customers', body).then((r) => r.data),
   update: (id: string, body: Record<string, unknown>) => apiClient.patch<DirectoryCustomer>(`/sales/customers/${id}`, body).then((r) => r.data),

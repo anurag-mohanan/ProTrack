@@ -123,6 +123,16 @@ def list_customers(
     return _run(lambda: directory.list_directory(db, page=page, page_size=page_size, sort=sort, filters=filters))
 
 
+@router.get("/owners")
+def list_owners(
+    search: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require(db, current_user, SPECIAL_VIEW_SALES_PROFILE)
+    return directory.search_owners(db, search=search)
+
+
 @router.get("/{customer_id}")
 def get_customer(customer_id: UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     _require(db, current_user, SPECIAL_VIEW_SALES_PROFILE)

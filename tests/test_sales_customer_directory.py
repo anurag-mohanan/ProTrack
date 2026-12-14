@@ -138,3 +138,50 @@ def test_directory_pagination_does_not_repeat_rows(client, auth_headers):
     assert len(first.json()["items"]) == 25
     assert len(second.json()["items"]) == 1
     assert first.json()["items"][0]["id"] != second.json()["items"][0]["id"]
+
+
+def test_owner_search_rejects_inactive_users_and_contact_fields_save(client, auth_headers, session):
+    owners = client.get("/api/v1/sales/customers/owners", headers=auth_headers, params={"search": "System Admin"})
+    assert owners.status_code == 200, owners.text
+    assert any(item["label"] == "System Admin" for item in owners.json()["items"])
+    created = _customer(client, auth_headers, "Owned Mills", contact_name="Ada Example", contact_email="ada.owned@example.com")
+    assert created.status_code == 201, created.text
+    customer_id = created.json()["id"]
+    contact_id = created.json()["contacts"][0]["id"]
+    assigned = client.patch(
+        f"/api/v1/sales/customers/{customer_id}",
+        headers=auth_headers,
+        json={"owner_user_id": str(IDS["user_admin"])},
+    )
+    assert assigned.status_code == 200
+    assert assigned.json()["owner_name"] == "System Admin"
+    listed = client.get("/api/v1/sales/customers", headers=auth_headers, params={"owner_user_id": str(IDS["user_admin"]), "search": "Owned Mills"})
+    assert listed.json()["total"] == 1
+    manager = session.get(User, IDS["user_pm"])
+    manager.is_active = False
+    session.commit()
+    rejected = client.patch(
+        f"/api/v1/sales/customers/{customer_id}",
+        headers=auth_headers,
+        json={"owner_user_id": str(IDS["user_pm"])},
+    )
+    assert rejected.status_code == 422
+    edited = client.patch(
+        f"/api/v1/sales/customers/{customer_id}/contacts/{contact_id}",
+        headers=auth_headers,
+        json={
+            "name": "Ada Edited",
+            "job_title": "Buyer",
+            "email": "ada.edited@example.com",
+            "phone": "9000000099",
+            "linkedin_url": "linkedin.com/in/ada-edited",
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    saved = edited.json()["contacts"][0]
+    assert saved["name"] == "Ada Edited"
+    assert saved["job_title"] == "Buyer"
+    assert saved["email"] == "ada.edited@example.com"
+    assert saved["phone"] == "9000000099"
+    assert saved["linkedin_url"] == "https://linkedin.com/in/ada-edited"
+    assert saved["is_primary"] is True

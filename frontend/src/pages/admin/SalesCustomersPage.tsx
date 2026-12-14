@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
+  Autocomplete,
   Box,
   Checkbox,
   Chip,
@@ -25,7 +26,7 @@ import { LoadingState } from '../../components/common/LoadingState';
 import { ProsohmButton } from '../../components/ui/ProsohmButton';
 import { useAuth } from '../../context/AuthContext';
 import { getErrorMessage } from '../../api/client';
-import { salesCustomersApi, type DirectoryCustomer } from '../../api/salesCustomers';
+import { salesCustomersApi, type DirectoryCustomer, type OwnerOption } from '../../api/salesCustomers';
 import { accessContextFromUser } from '../../utils/permissions';
 import { canAddSalesNote, canAssignSalesOwner, canCreateCustomer } from '../../utils/permissions';
 
@@ -71,6 +72,39 @@ function locationOf(row: DirectoryCustomer) {
   return [row.city, row.state, row.country].filter(Boolean).join(', ');
 }
 
+function CustomerCell({ column, row }: { column: ColumnId; row: DirectoryCustomer }) {
+  if (column === 'company') return <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', fontWeight: 600 }}>{row.name}</TableCell>;
+  if (column === 'contact') return <TableCell>{row.primary_contact_name || 'No primary contact'}</TableCell>;
+  if (column === 'title') return <TableCell>{row.primary_contact_title || '—'}</TableCell>;
+  if (column === 'email') return <TableCell>{row.primary_contact_email ? <Link href={`mailto:${row.primary_contact_email}`} onClick={(event) => event.stopPropagation()}>{row.primary_contact_email}</Link> : '—'}</TableCell>;
+  if (column === 'phone') return <TableCell>{row.primary_contact_phone ? <Link href={`tel:${row.primary_contact_phone}`} onClick={(event) => event.stopPropagation()}>{row.primary_contact_phone}</Link> : '—'}</TableCell>;
+  if (column === 'website') return <TableCell onClick={(event) => event.stopPropagation()}><ExternalLink href={row.website} label="Website" /></TableCell>;
+  if (column === 'linkedin') return <TableCell onClick={(event) => event.stopPropagation()}><ExternalLink href={row.linkedin_url} label="LinkedIn" /></TableCell>;
+  if (column === 'location') return <TableCell>{locationOf(row) || '—'}</TableCell>;
+  if (column === 'owner') return <TableCell>{row.owner_name || '—'}</TableCell>;
+  if (column === 'since') return <TableCell>{row.customer_since || '—'}</TableCell>;
+  return <TableCell>{row.last_activity_on || '—'}</TableCell>;
+}
+
+function OwnerSelect({ label, value, onChange }: { label: string; value: OwnerOption | null; onChange: (next: OwnerOption | null) => void }) {
+  const [text, setText] = useState('');
+  const owners = useQuery({ queryKey: ['sales-owners', text], queryFn: () => salesCustomersApi.owners(text) });
+  return (
+    <Autocomplete
+      size="small"
+      options={owners.data?.items ?? []}
+      value={value}
+      onChange={(_, next) => onChange(next)}
+      inputValue={text}
+      onInputChange={(_, next) => setText(next)}
+      getOptionLabel={(option) => option.label || option.email}
+      isOptionEqualToValue={(left, right) => left.id === right.id}
+      renderInput={(params) => <TextField {...params} label={label} />}
+      sx={{ minWidth: 220 }}
+    />
+  );
+}
+
 function ExternalLink({ href, label }: { href?: string | null; label: string }) {
   const safe = safeHref(href);
   if (!safe) return <Typography variant="body2" color="text.secondary">—</Typography>;
@@ -100,6 +134,7 @@ export default function SalesCustomersPage() {
   const [missingContact, setMissingContact] = useState(false);
   const [sinceFrom, setSinceFrom] = useState('');
   const [sinceTo, setSinceTo] = useState('');
+  const [owner, setOwner] = useState<OwnerOption | null>(null);
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState('name');
   const [columns, setColumns] = useState<ColumnId[]>(loadColumns);
@@ -110,14 +145,20 @@ export default function SalesCustomersPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [contactName, setContactName] = useState('');
+  const [contactTitle, setContactTitle] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactLinkedin, setContactLinkedin] = useState('');
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [newContact, setNewContact] = useState({ name: '', job_title: '', email: '', phone: '', linkedin_url: '' });
   const [error, setError] = useState('');
 
   const filters = useMemo(() => ({
     page, page_size: 25, sort, search: search || undefined, status,
     country: country || undefined, state: region || undefined, activity: activity || undefined, missing_website: missingWebsite || undefined,
     missing_linkedin: missingLinkedin || undefined, missing_primary_contact: missingContact || undefined,
-    since_from: sinceFrom || undefined, since_to: sinceTo || undefined,
-  }), [page, sort, search, status, country, region, activity, missingWebsite, missingLinkedin, missingContact, sinceFrom, sinceTo]);
+    since_from: sinceFrom || undefined, since_to: sinceTo || undefined, owner_user_id: owner?.id,
+  }), [page, sort, search, status, country, region, activity, missingWebsite, missingLinkedin, missingContact, sinceFrom, sinceTo, owner]);
   const list = useQuery({ queryKey: ['sales-customers', filters], queryFn: () => salesCustomersApi.list(filters) });
   const detail = useQuery({
     queryKey: ['sales-customer', selectedId],
@@ -172,6 +213,7 @@ export default function SalesCustomersPage() {
     activity ? `Activity: ${activity}` : '',
     sinceFrom ? `Since ${sinceFrom}` : '',
     sinceTo ? `Until ${sinceTo}` : '',
+    owner ? `Owner: ${owner.label}` : '',
     missingWebsite ? 'Missing website' : '',
     missingLinkedin ? 'Missing LinkedIn' : '',
     missingContact ? 'Missing primary contact' : '',
@@ -193,6 +235,7 @@ export default function SalesCustomersPage() {
         </TextField>
         <TextField size="small" label="Country" value={country} onChange={(event) => { setCountry(event.target.value); setPage(1); }} />
         <TextField size="small" label="State" value={region} onChange={(event) => { setRegion(event.target.value); setPage(1); }} />
+        <OwnerSelect label="Customer owner" value={owner} onChange={(next) => { setOwner(next); setPage(1); }} />
         <TextField size="small" label="Customer since from" type="date" value={sinceFrom} onChange={(event) => { setSinceFrom(event.target.value); setPage(1); }} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField size="small" label="Customer since to" type="date" value={sinceTo} onChange={(event) => { setSinceTo(event.target.value); setPage(1); }} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField size="small" select label="Activity" value={activity} onChange={(event) => { setActivity(event.target.value); setPage(1); }} sx={{ minWidth: 150 }}>
@@ -209,12 +252,14 @@ export default function SalesCustomersPage() {
       <Stack direction="row" spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
         <Typography variant="body2">{list.data ? `${list.data.total} customers` : ''}</Typography>
         {chips.map((chip) => <Chip key={chip} size="small" label={chip} />)}
-        {chips.length ? <ProsohmButton buttonVariant="outlined" onClick={() => { setStatus('active'); setCountry(''); setRegion(''); setActivity(''); setSinceFrom(''); setSinceTo(''); setMissingWebsite(false); setMissingLinkedin(false); setMissingContact(false); }}>Clear filters</ProsohmButton> : null}
+        {chips.length ? <ProsohmButton buttonVariant="outlined" onClick={() => { setStatus('active'); setCountry(''); setRegion(''); setActivity(''); setSinceFrom(''); setSinceTo(''); setOwner(null); setMissingWebsite(false); setMissingLinkedin(false); setMissingContact(false); }}>Clear filters</ProsohmButton> : null}
       </Stack>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {COLUMNS.filter((column) => column.id !== 'company').map((column) => (
           <MenuItem key={column.id} onClick={() => persist(columns.includes(column.id) ? columns.filter((id) => id !== column.id) : [...columns, column.id])}>
             <Checkbox checked={columns.includes(column.id)} size="small" /> {column.label}
+            <ProsohmButton buttonVariant="outlined" onClick={(event) => { event.stopPropagation(); const index = columns.indexOf(column.id); if (index > 1) { const next = [...columns]; const [item] = next.splice(index, 1); next.splice(index - 1, 0, item); persist(next); } }}>Earlier</ProsohmButton>
+            <ProsohmButton buttonVariant="outlined" onClick={(event) => { event.stopPropagation(); const index = columns.indexOf(column.id); if (index > 0 && index < columns.length - 1) { const next = [...columns]; const [item] = next.splice(index, 1); next.splice(index + 1, 0, item); persist(next); } }}>Later</ProsohmButton>
           </MenuItem>
         ))}
         <MenuItem onClick={() => persist(DEFAULT_COLUMNS)}>Reset columns</MenuItem>
@@ -227,31 +272,25 @@ export default function SalesCustomersPage() {
           <Table size="small" sx={{ minWidth: 960 }}>
             <TableHead>
               <TableRow>
-                {COLUMNS.filter((column) => columns.includes(column.id)).map((column) => (
-                  <TableCell
-                    key={column.id}
-                    sx={column.id === 'company' ? { position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1 } : undefined}
-                    onClick={() => { if (column.id === 'company' || column.id === 'since') { setSort(sort === 'name' && column.id === 'company' ? '-name' : column.id === 'since' ? 'customer_since' : 'name'); } }}
-                  >
-                    {column.label}
-                  </TableCell>
-                ))}
+                {columns.map((id) => {
+                  const column = COLUMNS.find((item) => item.id === id);
+                  if (!column) return null;
+                  return (
+                    <TableCell
+                      key={column.id}
+                      sx={column.id === 'company' ? { position: 'sticky', left: 0, bgcolor: 'background.paper', zIndex: 1 } : undefined}
+                      onClick={() => { if (column.id === 'company' || column.id === 'since') { setSort(sort === 'name' && column.id === 'company' ? '-name' : column.id === 'since' ? 'customer_since' : 'name'); } }}
+                    >
+                      {column.label}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             </TableHead>
             <TableBody>
               {list.data.items.map((row) => (
                 <TableRow key={row.id} hover onClick={() => setSelectedId(row.id)} sx={{ cursor: 'pointer' }}>
-                  {columns.includes('company') ? <TableCell sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', fontWeight: 600 }}>{row.name}</TableCell> : null}
-                  {columns.includes('contact') ? <TableCell>{row.primary_contact_name || 'No primary contact'}</TableCell> : null}
-                  {columns.includes('title') ? <TableCell>{row.primary_contact_title || '—'}</TableCell> : null}
-                  {columns.includes('email') ? <TableCell>{row.primary_contact_email ? <Link href={`mailto:${row.primary_contact_email}`} onClick={(event) => event.stopPropagation()}>{row.primary_contact_email}</Link> : '—'}</TableCell> : null}
-                  {columns.includes('phone') ? <TableCell>{row.primary_contact_phone ? <Link href={`tel:${row.primary_contact_phone}`} onClick={(event) => event.stopPropagation()}>{row.primary_contact_phone}</Link> : '—'}</TableCell> : null}
-                  {columns.includes('website') ? <TableCell onClick={(event) => event.stopPropagation()}><ExternalLink href={row.website} label="Website" /></TableCell> : null}
-                  {columns.includes('linkedin') ? <TableCell onClick={(event) => event.stopPropagation()}><ExternalLink href={row.linkedin_url} label="LinkedIn" /></TableCell> : null}
-                  {columns.includes('location') ? <TableCell>{locationOf(row) || '—'}</TableCell> : null}
-                  {columns.includes('owner') ? <TableCell>{row.owner_name || '—'}</TableCell> : null}
-                  {columns.includes('since') ? <TableCell>{row.customer_since || '—'}</TableCell> : null}
-                  {columns.includes('activity') ? <TableCell>{row.last_activity_on || '—'}</TableCell> : null}
+                  {columns.map((id) => <CustomerCell key={id} column={id} row={row} />)}
                 </TableRow>
               ))}
             </TableBody>
@@ -287,16 +326,37 @@ export default function SalesCustomersPage() {
               {detail.data.primary_contact_phone ? <Link href={`tel:${detail.data.primary_contact_phone}`}>{detail.data.primary_contact_phone}</Link> : null}
               <Typography variant="subtitle2">Other contacts</Typography>
               {(detail.data.contacts || []).map((contact) => (
-                <Stack key={contact.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Stack key={contact.id} spacing={0.5}>
                   <Typography variant="body2">{contact.name}{contact.is_primary ? ' · Primary' : ''} · {contact.job_title || '—'}</Typography>
-                  {canEdit && !contact.is_primary ? <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.updateContact(detail.data!.id, contact.id, { is_primary: true }).then(() => queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }))}>Make primary</ProsohmButton> : null}
-                  {canEdit ? <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.deactivateContact(detail.data!.id, contact.id).then(() => queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }))}>Remove</ProsohmButton> : null}
+                  <Typography variant="body2">{contact.email || '—'} · {contact.phone || '—'}</Typography>
+                  {contact.linkedin_url ? <ExternalLink href={contact.linkedin_url} label="Contact LinkedIn" /> : null}
+                  {canEdit && editingContactId === contact.id ? (
+                    <Stack spacing={1}>
+                      <TextField size="small" label="Name" value={contactName} onChange={(event) => setContactName(event.target.value)} />
+                      <TextField size="small" label="Designation" value={contactTitle} onChange={(event) => setContactTitle(event.target.value)} />
+                      <TextField size="small" label="Email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} />
+                      <TextField size="small" label="Phone" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} />
+                      <TextField size="small" label="Contact LinkedIn" value={contactLinkedin} onChange={(event) => setContactLinkedin(event.target.value)} />
+                      <ProsohmButton buttonVariant="primary" onClick={() => salesCustomersApi.updateContact(detail.data!.id, contact.id, { name: contactName, job_title: contactTitle, email: contactEmail, phone: contactPhone, linkedin_url: contactLinkedin }).then(() => { setEditingContactId(null); queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); queryClient.invalidateQueries({ queryKey: ['sales-customers'] }); })}>Save contact</ProsohmButton>
+                    </Stack>
+                  ) : null}
+                  {canEdit ? (
+                    <Stack direction="row" spacing={1}>
+                      <ProsohmButton buttonVariant="outlined" onClick={() => { setEditingContactId(contact.id); setContactName(contact.name); setContactTitle(contact.job_title || ''); setContactEmail(contact.email || ''); setContactPhone(contact.phone || ''); setContactLinkedin(contact.linkedin_url || ''); }}>Edit</ProsohmButton>
+                      {!contact.is_primary ? <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.updateContact(detail.data!.id, contact.id, { is_primary: true }).then(() => { queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); queryClient.invalidateQueries({ queryKey: ['sales-customers'] }); })}>Make primary</ProsohmButton> : null}
+                      <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.deactivateContact(detail.data!.id, contact.id).then(() => { queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); queryClient.invalidateQueries({ queryKey: ['sales-customers'] }); })}>Remove</ProsohmButton>
+                    </Stack>
+                  ) : null}
                 </Stack>
               ))}
               {canEdit ? (
-                <Stack direction="row" spacing={1}>
-                  <TextField size="small" label="New contact" value={contactName} onChange={(event) => setContactName(event.target.value)} />
-                  <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.addContact(detail.data!.id, { name: contactName }).then(() => { setContactName(''); queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); })}>Add</ProsohmButton>
+                <Stack spacing={1}>
+                  <TextField size="small" label="New contact" value={newContact.name} onChange={(event) => setNewContact({ ...newContact, name: event.target.value })} />
+                  <TextField size="small" label="Designation" value={newContact.job_title} onChange={(event) => setNewContact({ ...newContact, job_title: event.target.value })} />
+                  <TextField size="small" label="Email" value={newContact.email} onChange={(event) => setNewContact({ ...newContact, email: event.target.value })} />
+                  <TextField size="small" label="Phone" value={newContact.phone} onChange={(event) => setNewContact({ ...newContact, phone: event.target.value })} />
+                  <TextField size="small" label="Contact LinkedIn" value={newContact.linkedin_url} onChange={(event) => setNewContact({ ...newContact, linkedin_url: event.target.value })} />
+                  <ProsohmButton buttonVariant="outlined" onClick={() => salesCustomersApi.addContact(detail.data!.id, newContact).then(() => { setNewContact({ name: '', job_title: '', email: '', phone: '', linkedin_url: '' }); queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); queryClient.invalidateQueries({ queryKey: ['sales-customers'] }); })}>Add</ProsohmButton>
                 </Stack>
               ) : null}
               <Typography variant="subtitle2">Related projects</Typography>
@@ -316,7 +376,11 @@ export default function SalesCustomersPage() {
                 </Stack>
               ) : null}
               {canOwn ? (
-                <TextField size="small" label="Owner user id" placeholder="Paste an owner id" onBlur={(event) => { if (event.target.value) salesCustomersApi.update(detail.data!.id, { owner_user_id: event.target.value }).then(() => queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] })); }} />
+                <OwnerSelect
+                  label="Assign owner"
+                  value={detail.data.owner_user_id && detail.data.owner_name ? { id: detail.data.owner_user_id, label: detail.data.owner_name, email: '' } : null}
+                  onChange={(next) => salesCustomersApi.update(detail.data!.id, { owner_user_id: next?.id ?? null }).then(() => { queryClient.invalidateQueries({ queryKey: ['sales-customer', detail.data!.id] }); queryClient.invalidateQueries({ queryKey: ['sales-customers'] }); })}
+                />
               ) : null}
               {canEdit ? <ProsohmButton buttonVariant="primary" onClick={() => openEdit(detail.data!)}>Update customer</ProsohmButton> : null}
             </Stack>

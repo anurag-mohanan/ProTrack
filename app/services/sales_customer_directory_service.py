@@ -109,7 +109,7 @@ def _filtered(db: Session, filters: dict):
             full_name.ilike(term),
             Contact.email.ilike(term),
         ))
-        stmt = stmt.where(or_(
+        clauses = [
             Customer.name.ilike(term),
             Customer.code.ilike(term),
             Customer.website.ilike(term),
@@ -117,7 +117,12 @@ def _filtered(db: Session, filters: dict):
             Customer.state.ilike(term),
             Customer.country.ilike(term),
             Customer.id.in_(contact_ids),
-        ))
+        ]
+        try:
+            clauses.append(Customer.id == uuid.UUID(str(filters["search"]).strip()))
+        except ValueError:
+            pass
+        stmt = stmt.where(or_(*clauses))
     status = filters.get("status") or "active"
     if status == "active":
         stmt = stmt.where(Customer.is_active.is_(True))
@@ -128,13 +133,22 @@ def _filtered(db: Session, filters: dict):
     if filters.get("state"):
         stmt = stmt.where(Customer.state.ilike(str(filters["state"]).strip()))
     if filters.get("owner_user_id"):
+        try:
+            owner_id = uuid.UUID(str(filters["owner_user_id"]))
+        except ValueError as exc:
+            raise ProTrackValidationError("Owner is not a valid user id") from exc
         stmt = stmt.join(CustomerSalesProfile, CustomerSalesProfile.customer_id == Customer.id).where(
-            CustomerSalesProfile.owner_user_id == uuid.UUID(str(filters["owner_user_id"]))
+            CustomerSalesProfile.owner_user_id == owner_id
         )
-    if filters.get("since_from"):
-        stmt = stmt.where(Customer.customer_since >= date.fromisoformat(str(filters["since_from"])))
-    if filters.get("since_to"):
-        stmt = stmt.where(Customer.customer_since <= date.fromisoformat(str(filters["since_to"])))
+    try:
+        since_from = date.fromisoformat(str(filters["since_from"])) if filters.get("since_from") else None
+        since_to = date.fromisoformat(str(filters["since_to"])) if filters.get("since_to") else None
+    except ValueError as exc:
+        raise ProTrackValidationError("Customer since dates must use YYYY-MM-DD") from exc
+    if since_from:
+        stmt = stmt.where(Customer.customer_since >= since_from)
+    if since_to:
+        stmt = stmt.where(Customer.customer_since <= since_to)
     if filters.get("missing_website"):
         stmt = stmt.where(or_(Customer.website.is_(None), Customer.website == ""))
     if filters.get("missing_linkedin"):

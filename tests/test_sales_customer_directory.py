@@ -65,6 +65,25 @@ def test_existing_customers_stay_grouped_and_searchable(client, auth_headers, se
     assert by_site.json()["total"] == 1
     by_contact = client.get("/api/v1/sales/customers", headers=auth_headers, params={"search": "Ada Lovelace"})
     assert any(item["name"] == "Zeta Mills" for item in by_contact.json()["items"])
+    by_id = client.get("/api/v1/sales/customers", headers=auth_headers, params={"search": body["id"], "status": "all"})
+    assert by_id.status_code == 200
+    assert [item["name"] for item in by_id.json()["items"]] == ["Zeta Mills"]
+    dated = _customer(client, auth_headers, "Dated Mills", customer_since="2020-06-15")
+    assert dated.status_code == 201, dated.text
+    in_window = client.get(
+        "/api/v1/sales/customers",
+        headers=auth_headers,
+        params={"search": "Dated Mills", "since_from": "2020-01-01", "since_to": "2020-12-31"},
+    )
+    assert in_window.json()["total"] == 1
+    outside = client.get(
+        "/api/v1/sales/customers",
+        headers=auth_headers,
+        params={"search": "Dated Mills", "since_from": "2021-01-01"},
+    )
+    assert outside.json()["total"] == 0
+    bad_owner = client.get("/api/v1/sales/customers", headers=auth_headers, params={"owner_user_id": "not-a-uuid"})
+    assert bad_owner.status_code == 422
     missing = client.get("/api/v1/sales/customers", headers=auth_headers, params={"missing_linkedin": True, "search": "Alpha Dormant", "status": "all"})
     assert missing.json()["total"] == 1
 

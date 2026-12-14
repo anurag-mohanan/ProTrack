@@ -24,7 +24,7 @@ export function SalesWorkspaceHeader() {
           Sales
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Accounts, contacts, and follow-up. Quotations stay in Zoho.
+          Existing customers and company relationships. Quotations stay in Zoho.
         </Typography>
       </Box>
       <WorkforceViewSwitch

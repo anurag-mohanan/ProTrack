@@ -98,6 +98,8 @@ export default function SalesCustomersPage() {
   const [missingWebsite, setMissingWebsite] = useState(false);
   const [missingLinkedin, setMissingLinkedin] = useState(false);
   const [missingContact, setMissingContact] = useState(false);
+  const [sinceFrom, setSinceFrom] = useState('');
+  const [sinceTo, setSinceTo] = useState('');
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState('name');
   const [columns, setColumns] = useState<ColumnId[]>(loadColumns);
@@ -114,7 +116,8 @@ export default function SalesCustomersPage() {
     page, page_size: 25, sort, search: search || undefined, status,
     country: country || undefined, state: region || undefined, activity: activity || undefined, missing_website: missingWebsite || undefined,
     missing_linkedin: missingLinkedin || undefined, missing_primary_contact: missingContact || undefined,
-  }), [page, sort, search, status, country, region, activity, missingWebsite, missingLinkedin, missingContact]);
+    since_from: sinceFrom || undefined, since_to: sinceTo || undefined,
+  }), [page, sort, search, status, country, region, activity, missingWebsite, missingLinkedin, missingContact, sinceFrom, sinceTo]);
   const list = useQuery({ queryKey: ['sales-customers', filters], queryFn: () => salesCustomersApi.list(filters) });
   const detail = useQuery({
     queryKey: ['sales-customer', selectedId],
@@ -167,6 +170,8 @@ export default function SalesCustomersPage() {
     country ? `Country: ${country}` : '',
     region ? `State: ${region}` : '',
     activity ? `Activity: ${activity}` : '',
+    sinceFrom ? `Since ${sinceFrom}` : '',
+    sinceTo ? `Until ${sinceTo}` : '',
     missingWebsite ? 'Missing website' : '',
     missingLinkedin ? 'Missing LinkedIn' : '',
     missingContact ? 'Missing primary contact' : '',
@@ -188,6 +193,8 @@ export default function SalesCustomersPage() {
         </TextField>
         <TextField size="small" label="Country" value={country} onChange={(event) => { setCountry(event.target.value); setPage(1); }} />
         <TextField size="small" label="State" value={region} onChange={(event) => { setRegion(event.target.value); setPage(1); }} />
+        <TextField size="small" label="Customer since from" type="date" value={sinceFrom} onChange={(event) => { setSinceFrom(event.target.value); setPage(1); }} slotProps={{ inputLabel: { shrink: true } }} />
+        <TextField size="small" label="Customer since to" type="date" value={sinceTo} onChange={(event) => { setSinceTo(event.target.value); setPage(1); }} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField size="small" select label="Activity" value={activity} onChange={(event) => { setActivity(event.target.value); setPage(1); }} sx={{ minWidth: 150 }}>
           <MenuItem value="">Any activity</MenuItem>
           <MenuItem value="30">Last 30 days</MenuItem>
@@ -202,7 +209,7 @@ export default function SalesCustomersPage() {
       <Stack direction="row" spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
         <Typography variant="body2">{list.data ? `${list.data.total} customers` : ''}</Typography>
         {chips.map((chip) => <Chip key={chip} size="small" label={chip} />)}
-        {chips.length ? <ProsohmButton buttonVariant="outlined" onClick={() => { setStatus('active'); setCountry(''); setRegion(''); setActivity(''); setMissingWebsite(false); setMissingLinkedin(false); setMissingContact(false); }}>Clear filters</ProsohmButton> : null}
+        {chips.length ? <ProsohmButton buttonVariant="outlined" onClick={() => { setStatus('active'); setCountry(''); setRegion(''); setActivity(''); setSinceFrom(''); setSinceTo(''); setMissingWebsite(false); setMissingLinkedin(false); setMissingContact(false); }}>Clear filters</ProsohmButton> : null}
       </Stack>
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {COLUMNS.filter((column) => column.id !== 'company').map((column) => (

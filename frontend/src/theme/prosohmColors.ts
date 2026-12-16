@@ -1,6 +1,6 @@
 /**
  * Prosohm brand palette extracted from https://www.prosohm.com/
- * Primary teal (#1abc9c), dark engineering navy (#2c3e50), accent red (#e42c3e).
+ * Pearl surfaces, navy type, and blue accent (#2878E5). Sidebar stays navy.
  */
 
 export const prosohmColors = {
@@ -57,9 +57,9 @@ export const prosohmColors = {
     border: '#DCE5F1',
     borderLight: '#EEF2FA',
     divider: '#dee2e6',
-    hover: 'rgba(26, 188, 156, 0.08)',
-    selected: 'rgba(26, 188, 156, 0.14)',
-    sidebarActive: 'rgba(26, 188, 156, 0.16)',
+    hover: 'rgba(40, 120, 229, 0.08)',
+    selected: 'rgba(40, 120, 229, 0.14)',
+    sidebarActive: 'rgba(40, 120, 229, 0.16)',
     sidebarDivider: 'rgba(255, 255, 255, 0.08)',
     sidebarOverlayTop: 'rgba(255, 255, 255, 0.03)',
     sidebarOverlayBottom: 'rgba(0, 0, 0, 0.08)',

@@ -913,7 +913,7 @@ export function ProjectsPage() {
               <ProjectWorkspaceViewSwitch
                 value="list"
                 onChange={(next) => {
-                  if (next === 'board') navigate('/planning-board');
+                  if (next === 'board') navigate('/projects');
                 }}
               />
             ) : null}

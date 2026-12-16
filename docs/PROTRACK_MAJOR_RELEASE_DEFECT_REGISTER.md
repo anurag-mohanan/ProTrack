@@ -1,0 +1,21 @@
+# ProTrack major release defect register
+
+Branch `cursor/customer-directory-search-since`. HEAD `29b9d79bad64969fb1d835048469435250a0fb3e`.
+
+Open Critical: 0. Open High: 3. Open Medium: 3. Open Low: 0. Fixed this gate: 1.
+
+| ID | Module | Feature | Severity | Priority | Steps | Expected | Actual | Evidence | Suspected cause | Workstream | Fix | Retest | Regression |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| QA-001 | Projects | Quoted vs actual hours | High | P1 | Seed a project with `actual_hours` 240 and no approved timesheets. Open the Planning Board and the project workspace. | Both screens use the official approved-timesheet total. | Before the fix, the board showed 240h from the stored column and the workspace showed 0 hrs. | Gate 35S browser note. After the fix, wall API returned actual `0.0` and the card showed `Q 320h / A 0h`. | `executive_wall._hours_metrics` read `Project.actual_hours`. Detail uses `batch_calculate_hours`. | API / regression | Fixed in `app/services/ai/modules/executive_wall.py`. Team cards and attention cards pass the official total. | Session retest passed. See the retest report. Not a separate human tester. | `tests/test_planning_board.py`, `test_project_hours.py`, `test_actual_hours_status.py`, `test_timesheet_hour_definition.py`: 32 passed. Full suite 1573 passed. |
+| QA-002 | Platform | Clean checkout | High | P1 | Check out `29b9d79` without untracked files and import `app.main`. | The commit starts. | `app/api/v1/api.py` includes `sales_opportunities`, and `app/api/v1/sales_opportunities.py` is untracked. | `git status` shows the module untracked. Gate 35 bare worktree raised `ImportError` before the file was copied in. | Required source was never committed. | Integration | Open. Do not delete the module. It has to be part of a release commit when the owner authorizes one. | Not retested as a clean tree in this gate. | Not run on a bare tree. |
+| QA-003 | Frontend | ESLint | Medium | P2 | `npm run lint` in `frontend`. | Exit 0. | 157 errors, 57 warnings, exit 1. | Lint log, 16 Dec 2026. Dominant rules: `react-hooks/set-state-in-effect`, `react-refresh/only-export-components`. | Existing lint debt. This gate did not edit those files. | Regression | Open. A broad lint cleanup was not started. | Not retested. | n/a |
+| QA-004 | Database | PostgreSQL readiness | High | P1 | Look for a local PostgreSQL server and run the lab tests. | Upgrade path proven on PostgreSQL. | Ports 5432 and 54329 closed. No `psql`. No `docker`. 17 pytest skips. | This gate’s port check and full suite. | No lab instance. Alembic `001` is PostgreSQL-only and is not the incremental upgrade path. | API / backend | Open. `PROTRACK_PHASE4` was not set. | Not retested. | SQLite suite passed and does not prove PostgreSQL. |
+| QA-005 | Sales | Contact records | Medium | P2 | Compare customer-directory contacts with opportunity contacts. | One person store. | Directory edits `contacts`. Opportunity `primary_contact_id` references `sales_contacts`. | Models `app/models/models.py` `Contact` and `app/models/sales.py` `SalesContact`. | Two features were added on different tables. | Integration | Open. Not merged in this gate. | Not retested. | n/a |
+| QA-006 | Sales | Opportunity activity link | Medium | P2 | Inspect the phase 121 schema sync. | `opportunity_id` is a foreign key. | PostgreSQL/SQLite sync adds the column and does not add a foreign key. | `app/db/phase121_sales_opportunity_schema_sync.py` | Schema sync predates the model FK. | API / backend | Open. No migration was applied. | Not retested. | n/a |
+| QA-007 | Operations | Backup and restore | High | P1 | Rehearse backup and restore on a disposable database and record the result. | A restore returns the seeded rows. | No rehearsal was run. | No backup command was executed. | Release operations are not evidenced. | Integration | Open. | Not retested. | n/a |
+
+## Not counted as defects
+
+- QA and MDES have no product routes. Status is NOT IMPLEMENTED, not a failed test of an existing screen.
+- The navy sidebar is the agreed application chrome.
+- Invalid-login HTTP 422 seen in one malformed curl was not reproduced. A valid JSON body returned 401.

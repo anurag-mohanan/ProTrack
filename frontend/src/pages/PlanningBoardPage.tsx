@@ -14,7 +14,7 @@ import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { designTokens } from '../theme/designTokens';
 import type { WallProjectCard, WallTeamLiveBlock } from '../types/Ai';
-import { formatDate, formatDisplayValue } from '../utils/format';
+import { formatDisplayValue } from '../utils/format';
 import {
   buildTeamsSearchParam,
   loadRoomName,
@@ -36,14 +36,8 @@ export function teamHasActiveProjects(team: { active_count?: number; projects: {
   return active > 0;
 }
 
-const RAIL_ROW_PX = 42;
+const RAIL_ROW_PX = 64;
 const RAIL_SECTION_HEADER_PX = 28;
-
-function healthTone(health?: string | null) {
-  if (health === 'red') return designTokens.health.red;
-  if (health === 'yellow') return designTokens.health.yellow;
-  return designTokens.health.green;
-}
 
 function useFitCount(
   ref: RefObject<HTMLElement | null>,
@@ -178,12 +172,10 @@ function KpiStrip({
 function CompactDeliveryList({
   rows,
   emptyLabel,
-  tone,
   maxRows,
 }: {
   rows: WallProjectCard[];
   emptyLabel: string;
-  tone: 'ok' | 'danger';
   maxRows: number;
 }) {
   const visible = rows.slice(0, maxRows);
@@ -200,37 +192,7 @@ function CompactDeliveryList({
   return (
     <Stack spacing={0.5} sx={{ height: '100%' }}>
       {visible.map((row) => (
-        <Box
-          key={`${row.tool_number}-${row.due_date ?? ''}-${row.project_id ?? ''}`}
-          sx={{
-            px: 0.9,
-            py: 0.45,
-            borderRadius: 1,
-            bgcolor: tone === 'danger' ? '#FEF2F2' : '#DDF6FA',
-            borderLeft: `3px solid ${
-              tone === 'danger' ? designTokens.semantic.danger : designTokens.semantic.primary
-            }`,
-            minHeight: RAIL_ROW_PX - 6,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-          }}
-        >
-          <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 0.5, alignItems: 'baseline' }}>
-            <Typography
-              title={row.tool_number}
-              sx={{ fontWeight: 800, fontSize: '0.88rem', color: WALL.text, wordBreak: 'break-word' }}
-            >
-              {row.tool_number}
-            </Typography>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.72rem', color: WALL.muted, whiteSpace: 'nowrap' }}>
-              {row.due_date ? formatDate(row.due_date) : '—'}
-            </Typography>
-          </Stack>
-          <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap>
-            {formatDisplayValue(row.designer_name)} · {(row.health ?? 'green').toUpperCase()}
-          </Typography>
-        </Box>
+        <ProjectCard key={`${row.tool_number}-${row.project_id ?? ''}`} project={row} compact />
       ))}
       {hidden > 0 ? (
         <Typography sx={{ color: WALL.muted, fontSize: '0.72rem', fontWeight: 700 }}>+{hidden} more</Typography>
@@ -240,81 +202,79 @@ function CompactDeliveryList({
 }
 
 function formatHours(value: number | null | undefined) {
-  const n = Number(value ?? 0);
-  if (!Number.isFinite(n)) return '0';
+  if (value == null) return '—';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
-function milestoneLabel(project: WallProjectCard, percent: number) {
-  const completed = Number(project.completed_milestones ?? 0);
-  const total = Number(project.total_milestones ?? 0);
-  if (total > 0) return `Milestones ${completed}/${total} · ${percent}%`;
-  if (percent > 0) return `Milestones ${percent}%`;
-  return 'Milestones — no plan';
-}
-
-function ProjectRow({ project }: { project: WallProjectCard }) {
-  const health = healthTone(project.health);
+function ProjectCard({ project, compact = false }: { project: WallProjectCard; compact?: boolean }) {
+  const navigate = useNavigate();
   const percent = Math.max(0, Math.min(100, Math.round(Number(project.progress_percent ?? 0))));
   const quoted = formatHours(project.quoted_hours);
   const actual = formatHours(project.actual_hours);
-  const designer = (project.designer_name || '').trim();
-  const surfacer = (project.surfacer_name || '').trim();
+  const designer = (project.designer_name || '').trim() || 'Unassigned';
+  const open = () => {
+    if (project.project_id) navigate(`/projects/${project.project_id}`);
+  };
 
   return (
     <Box
+      component="button"
+      type="button"
+      onClick={open}
+      disabled={!project.project_id}
+      aria-label={`${project.tool_number}, designer ${designer}, ${percent} percent, quoted ${quoted} hours, actual ${actual} hours`}
       sx={{
-        px: 1,
-        py: 0.75,
+        width: '100%',
+        px: compact ? 0.75 : 1,
+        py: compact ? 0.45 : 0.75,
         borderRadius: 1.25,
         bgcolor: '#FFFFFF',
         border: `1px solid ${WALL.panelBorder}`,
-        borderLeft: `3px solid ${health.main}`,
+        boxShadow: '0 1px 2px rgba(24, 43, 73, 0.04)',
         minWidth: 0,
+        textAlign: 'left',
+        font: 'inherit',
+        color: 'inherit',
+        cursor: project.project_id ? 'pointer' : 'default',
+        '&:hover': project.project_id ? { borderColor: '#2878E5' } : undefined,
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Tooltip title={project.tool_number}>
-            <Typography sx={{ fontWeight: 800, color: WALL.text, fontSize: '0.95rem', lineHeight: 1.2 }}>
+            <Typography sx={{ fontWeight: 800, color: WALL.text, fontSize: compact ? '0.82rem' : '1rem', lineHeight: 1.2 }}>
               {project.tool_number}
             </Typography>
           </Tooltip>
-          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.35 }}>
-            Quoted {quoted}h · Actual {actual}h
+          <Typography sx={{ color: WALL.muted, fontSize: '0.68rem', fontWeight: 700, mt: 0.35 }}>Designer</Typography>
+          <Typography sx={{ color: WALL.text, fontSize: '0.75rem', fontWeight: 700 }} noWrap title={designer}>
+            {designer}
           </Typography>
-          <Typography sx={{ color: WALL.muted, fontSize: '0.66rem', fontWeight: 700 }}>
-            {milestoneLabel(project, percent)}
-          </Typography>
-          <LinearProgress
-            variant="determinate"
-            value={percent}
-            aria-label={milestoneLabel(project, percent)}
-            sx={{
-              height: 4,
-              borderRadius: 999,
-              mt: 0.4,
-              bgcolor: '#E9E5FF',
-              '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: health.main },
-            }}
-          />
         </Box>
-        <Box sx={{ textAlign: 'right', minWidth: 108, maxWidth: '46%' }}>
-          <Typography sx={{ color: WALL.muted, fontWeight: 700, fontSize: '0.68rem', whiteSpace: 'nowrap' }}>
-            {project.due_date ? formatDate(project.due_date) : 'No due date'}
+        <Box sx={{ textAlign: 'right', minWidth: 72 }}>
+          <Typography sx={{ color: WALL.text, fontWeight: 800, fontSize: compact ? '0.95rem' : '1.15rem', lineHeight: 1 }}>
+            {percent}%
           </Typography>
-          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.45 }} noWrap title={designer || 'Unassigned'}>
-            Designer
-          </Typography>
-          <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap title={designer || 'Unassigned'}>
-            {designer || 'Unassigned'}
-          </Typography>
-          <Typography sx={{ color: WALL.text, fontSize: '0.7rem', fontWeight: 700, mt: 0.25 }}>Surfacer</Typography>
-          <Typography sx={{ color: WALL.muted, fontSize: '0.7rem', fontWeight: 600 }} noWrap title={surfacer || 'Unassigned'}>
-            {surfacer || 'Unassigned'}
-          </Typography>
+          <Typography sx={{ color: WALL.muted, fontSize: '0.62rem', fontWeight: 700 }}>Complete</Typography>
         </Box>
       </Stack>
+      <LinearProgress
+        variant="determinate"
+        value={percent}
+        aria-label={`${percent} percent complete`}
+        sx={{
+          height: 4,
+          borderRadius: 999,
+          mt: 0.55,
+          bgcolor: '#EEF2FA',
+          '& .MuiLinearProgress-bar': { borderRadius: 999, bgcolor: '#2878E5' },
+        }}
+      />
+      <Typography sx={{ color: WALL.muted, fontSize: '0.68rem', fontWeight: 700, mt: 0.45 }}>
+        Q {quoted}h / A {actual}h
+      </Typography>
     </Box>
   );
 }
@@ -456,7 +416,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
               <>
                 <SubcategoryLabel label="Active" count={working.length} />
                 {working.map((project) => (
-                  <ProjectRow key={project.project_id ?? project.tool_number} project={project} />
+                  <ProjectCard key={project.project_id ?? project.tool_number} project={project} />
                 ))}
               </>
             ) : null}
@@ -468,7 +428,7 @@ function TeamColumn({ team }: { team: WallTeamLiveBlock }) {
                     key={project.project_id ?? `hold-${project.tool_number}`}
                     sx={{ opacity: 0.88 }}
                   >
-                    <ProjectRow project={project} />
+                    <ProjectCard project={project} />
                   </Box>
                 ))}
               </>
@@ -696,7 +656,7 @@ export default function PlanningBoardPage() {
         >
           <PanelShell title="Late" accent={designTokens.semantic.danger}>
             <Box ref={lateRef} sx={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
-              <CompactDeliveryList rows={late} emptyLabel="None late." tone="danger" maxRows={maxLate} />
+              <CompactDeliveryList rows={late} emptyLabel="None late." maxRows={maxLate} />
             </Box>
           </PanelShell>
           <PanelShell title="Coming up" accent={designTokens.semantic.primary}>
@@ -704,7 +664,6 @@ export default function PlanningBoardPage() {
               <CompactDeliveryList
                 rows={upcoming}
                 emptyLabel="None in 7 days."
-                tone="ok"
                 maxRows={maxUpcoming}
               />
             </Box>

@@ -16,6 +16,21 @@ Gate 37 did not close any High defect. QA-001 is committed in `c8d9404` and the 
 | QA-006 | Sales | Opportunity activity link | Medium | P2 | Inspect the phase 121 schema sync. | `opportunity_id` is a foreign key. | PostgreSQL/SQLite sync adds the column and does not add a foreign key. | `app/db/phase121_sales_opportunity_schema_sync.py` | Schema sync predates the model FK. | API / backend | Open. No migration was applied. | Not retested. | n/a |
 | QA-007 | Operations | Backup and restore | High | P1 | Rehearse backup and restore on a disposable database and record the result. | A restore returns the seeded rows. | No rehearsal was run. | No backup command was executed. | Release operations are not evidenced. | Integration | Open. | Not retested. | n/a |
 
+## Gate 37R status
+
+HEAD is now `8ae36cb`, not `c8d9404`. The profile hooks fix is in that commit. QA-001 stays open because no independent tester re-ran the nine cases. PostgreSQL and PostgreSQL backup stay blocked. ESLint on this HEAD is 156 errors and 57 warnings; the donut-chart reassignment was then removed in the working tree and that file lints clean. Residual debt is not accepted by the release owner.
+
+| ID | Gate 37R status |
+| --- | --- |
+| QA-001 | Open. No independent tester. |
+| QA-002 | Open. Clean `8ae36cb` still fails import. Manifest with the uncommitted permission export imports, serves `/health` 200, and the frontend build exits 0. |
+| QA-003 | Open. 156 errors, 57 warnings. `rules-of-hooks` is gone. One immutability error was fixed in the working tree only. |
+| QA-004 | Open. BLOCKED. Ports 5432 and 54329 closed. |
+| QA-005 | Open. Plan unchanged. No merge. |
+| QA-006 | Open. No migration. |
+| QA-007 | Open for PostgreSQL. Prior SQLite rehearsal remains a separate PASS. |
+| QA-010 | Fixed in `8ae36cb`. File no longer reports `rules-of-hooks`. Not retested by a separate person. |
+
 ## Gate 37 status
 
 | ID | Gate 37 status | Evidence |

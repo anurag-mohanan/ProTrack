@@ -24,7 +24,14 @@ function DonutRing({
   const stroke = 14;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  let offset = 0;
+  const arcs = segments.reduce<
+    Array<{ id: string; color: string; length: number; dashOffset: number }>
+  >((items, segment) => {
+    const share = total > 0 ? segment.value / total : 0;
+    const length = share * circumference;
+    const used = items.reduce((sum, item) => sum + item.length, 0);
+    return [...items, { id: segment.id, color: segment.color, length, dashOffset: -used }];
+  }, []);
 
   return (
     <Box sx={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
@@ -37,27 +44,21 @@ function DonutRing({
           stroke={chartTheme.surface.track}
           strokeWidth={stroke}
         />
-        {segments.map((segment) => {
-          const share = total > 0 ? segment.value / total : 0;
-          const length = share * circumference;
-          const dashOffset = -offset;
-          offset += length;
-          return (
+        {arcs.map((arc) => (
             <circle
-              key={segment.id}
+              key={arc.id}
               cx={size / 2}
               cy={size / 2}
               r={radius}
               fill="none"
-              stroke={segment.color}
+              stroke={arc.color}
               strokeWidth={stroke}
-              strokeDasharray={`${length} ${circumference - length}`}
-              strokeDashoffset={dashOffset}
+              strokeDasharray={`${arc.length} ${circumference - arc.length}`}
+              strokeDashoffset={arc.dashOffset}
               strokeLinecap="butt"
               transform={`rotate(-90 ${size / 2} ${size / 2})`}
             />
-          );
-        })}
+        ))}
       </svg>
       <Box
         sx={{

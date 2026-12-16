@@ -98,14 +98,6 @@ export default function UserProfilePage() {
     onError: (error) => showError(String(error)),
   });
 
-  if (profileQuery.isLoading || !profileQuery.data) {
-    return <LoadingState message="Loading profile…" />;
-  }
-
-  const profile = profileQuery.data;
-  const preferences = { ...profile.preferences, ...prefsForm };
-  const initials = `${profile.first_name[0] ?? ''}${profile.last_name[0] ?? ''}`.toUpperCase();
-  const prefsDirty = Object.keys(prefsForm).length > 0;
   const passwordDirty = useMemo(
     () =>
       Boolean(
@@ -115,6 +107,15 @@ export default function UserProfilePage() {
       ),
     [passwordForm],
   );
+
+  if (profileQuery.isLoading || !profileQuery.data) {
+    return <LoadingState message="Loading profile…" />;
+  }
+
+  const profile = profileQuery.data;
+  const preferences = { ...profile.preferences, ...prefsForm };
+  const initials = `${profile.first_name[0] ?? ''}${profile.last_name[0] ?? ''}`.toUpperCase();
+  const prefsDirty = Object.keys(prefsForm).length > 0;
   const showUnsavedBar = (tab === 1 && prefsDirty) || (tab === 2 && passwordDirty);
 
   return (

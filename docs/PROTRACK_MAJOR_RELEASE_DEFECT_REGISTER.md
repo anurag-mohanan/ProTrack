@@ -16,6 +16,23 @@ Gate 37 did not close any High defect. QA-001 is committed in `c8d9404` and the 
 | QA-006 | Sales | Opportunity activity link | Medium | P2 | Inspect the phase 121 schema sync. | `opportunity_id` is a foreign key. | PostgreSQL/SQLite sync adds the column and does not add a foreign key. | `app/db/phase121_sales_opportunity_schema_sync.py` | Schema sync predates the model FK. | API / backend | Open. No migration was applied. | Not retested. | n/a |
 | QA-007 | Operations | Backup and restore | High | P1 | Rehearse backup and restore on a disposable database and record the result. | A restore returns the seeded rows. | No rehearsal was run. | No backup command was executed. | Release operations are not evidenced. | Integration | Open. | Not retested. | n/a |
 
+## Gate 37S status
+
+Verified HEAD is `04109e530cb599b87a39485aebca7e0fbb8a7335`. Its parent is `8ae36cb366c16fa7c62ef01a4b196f7529499d2e`. The index is empty. This gate does not close a High defect. PostgreSQL was not provisioned. No second tester was named.
+
+| ID | Current status | Owner role | External dependency | Required evidence | Next action |
+| --- | --- | --- | --- | --- | --- |
+| QA-001 | Open. High. | Independent QA reviewer who did not implement the hours change. No person is assigned. | A second tester. | Signed results for all nine scenarios in the Gate 37S test package. | Release owner assigns that tester. Do not accept the implementer's earlier run. |
+| QA-002 | Open. High. | Release owner. | Authorization to commit the source manifest. | A commit that contains the opportunity modules and the permission export, then a clean checkout that imports and builds. | Leave the files unstaged until that authorization. |
+| QA-003 | Open. Medium. | Frontend maintainer. | Release-owner acceptance of any debt that remains. | ESLint after each remediation group. Current count is 155 errors and 57 warnings. | Follow the Gate 37S plan. Do not disable rules. |
+| QA-004 | Open. High. BLOCKED. | Release infrastructure owner. | A disposable loopback PostgreSQL instance. None is installed. | Fresh database, Alembic through `006_operational_evidence`, relationship checks, and API smoke tests. | Provision from the Gate 37S environment report. Do not set `PROTRACK_PHASE4` until authorized. |
+| QA-005 | Open. Medium. | Sales domain owner. | A decision on whether `contacts` and `sales_contacts` are the same person. | That decision, and a later plan if a link is approved. | Do not merge the tables. |
+| QA-006 | Open. Medium. | Database owner. | Authorization for a nullable foreign key, after PostgreSQL exists. | Orphan check and a rehearsal on a disposable database. | Do not add the migration in this gate. |
+| QA-007 | Open. High. | Release infrastructure owner. | QA-004 plus `pg_dump` and `pg_restore`. | PostgreSQL backup, restore, matching counts, and API smoke on the restored database. | Keep the earlier SQLite rehearsal as a separate result. |
+| QA-010 | Hooks violation fixed in `8ae36cb`. | Frontend maintainer for the remaining effect warning. | None for the original hooks error. | File lint no longer reports `rules-of-hooks`. | Leave the hooks finding closed. The remaining `set-state-in-effect` stays inside QA-003. |
+
+The dashboard donut immutability error is fixed in `04109e5`. It is not a new defect id. Full ESLint on this tree is 155 errors and 57 warnings.
+
 ## Gate 37R status
 
 HEAD is now `8ae36cb`, not `c8d9404`. The profile hooks fix is in that commit. QA-001 stays open because no independent tester re-ran the nine cases. PostgreSQL and PostgreSQL backup stay blocked. ESLint on this HEAD is 156 errors and 57 warnings; the donut-chart reassignment was then removed in the working tree and that file lints clean. Residual debt is not accepted by the release owner.

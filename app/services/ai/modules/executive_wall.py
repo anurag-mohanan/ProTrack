@@ -25,6 +25,7 @@ from app.services.dashboard_service import (
     get_attention_projects,
 )
 from app.services.project_calculation_service import (
+    batch_calculate_hours,
     batch_calculate_progress,
     count_projects_by_health,
 )
@@ -126,10 +127,20 @@ def _team_leadership(
     return result
 
 
-def _hours_metrics(project: Project) -> tuple[float, float, float, float | None]:
-    """Quoted vs actual hours and variance % for wall decision support."""
+def _hours_metrics(
+    project: Project,
+    actual_hours: Decimal | float | None = None,
+) -> tuple[float, float, float, float | None]:
+    """Quoted vs actual hours and variance % for wall decision support.
+
+    Actual hours are the live approved total for the project, including hours
+    booked by employees whose home team is not the project team.
+    """
     quoted = round_hours(getattr(project, "quoted_hours", 0) or 0)
-    actual = round_hours(getattr(project, "actual_hours", 0) or 0)
+    if actual_hours is None:
+        actual = round_hours(getattr(project, "actual_hours", 0) or 0)
+    else:
+        actual = round_hours(actual_hours)
     variance_hours = round_hours(Decimal(str(actual)) - Decimal(str(quoted)))
     if quoted > 0:
         variance_percent = round_hours(
@@ -152,9 +163,10 @@ def _card_from_project(
     progress_percent: float = 0,
     completed_milestones: int = 0,
     total_milestones: int = 0,
+    actual_hours: Decimal | float | None = None,
 ) -> WallProjectCard:
     contributors = [name for name in (designer_name, surfacer_name) if name]
-    quoted, actual, variance_hours, variance_percent = _hours_metrics(project)
+    quoted, actual, variance_hours, variance_percent = _hours_metrics(project, actual_hours)
     return WallProjectCard(
         project_id=project.id,
         tool_number=project.tool_number or "—",
@@ -222,6 +234,7 @@ def _build_teams_live(
     project_ids = [project.id for project in active]
     milestone_names = _batch_current_milestones(ctx.db, project_ids) if project_ids else {}
     progress_by_project = batch_calculate_progress(ctx.db, project_ids) if project_ids else {}
+    hours_by_project = batch_calculate_hours(ctx.db, active) if active else {}
 
     def _cards_for(project_list: list[Project], team_name: str) -> list[WallProjectCard]:
         cards: list[WallProjectCard] = []
@@ -229,6 +242,7 @@ def _build_teams_live(
             progress = progress_by_project.get(project.id)
             percent = float(progress.progress_percent) if progress else 0.0
             designer_name, surfacer_name = workers.get(project.id, (None, None))
+            hours = hours_by_project.get(project.id)
             cards.append(
                 _card_from_project(
                     project,
@@ -240,6 +254,7 @@ def _build_teams_live(
                     progress_percent=percent,
                     completed_milestones=progress.completed_milestones if progress else 0,
                     total_milestones=progress.total_milestones if progress else 0,
+                    actual_hours=hours.actual if hours is not None else None,
                 )
             )
         return sorted(
@@ -340,6 +355,9 @@ def _attention_cards(ctx: AiContext, *, reason: str, limit: int = 12) -> list[Wa
 
     workers = _batch_worker_names(ctx.db, list(projects.values()))
     progress_by_project = batch_calculate_progress(ctx.db, project_ids) if project_ids else {}
+    hours_by_project = (
+        batch_calculate_hours(ctx.db, list(projects.values())) if projects else {}
+    )
     cards: list[WallProjectCard] = []
     for row in filtered:
         project = projects.get(row.project_id)
@@ -352,7 +370,10 @@ def _attention_cards(ctx: AiContext, *, reason: str, limit: int = 12) -> list[Wa
         quoted = actual = variance_hours = 0.0
         variance_percent = None
         if project is not None:
-            quoted, actual, variance_hours, variance_percent = _hours_metrics(project)
+            hours = hours_by_project.get(project.id)
+            quoted, actual, variance_hours, variance_percent = _hours_metrics(
+                project, hours.actual if hours is not None else None
+            )
         progress = progress_by_project.get(row.project_id)
         cards.append(
             WallProjectCard(

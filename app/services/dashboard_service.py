@@ -45,7 +45,7 @@ from app.models.models import (
     TimesheetImportHistory,
     User,
 )
-from app.services.actual_hours import official_entry_clause
+from app.services.actual_hours import official_entry_clause, official_hours_by_project
 from app.services.milestone_lifecycle import active_milestone_clause
 from app.schemas.dashboard import (
     DashboardActivityItem,
@@ -778,38 +778,58 @@ def get_customer_workload(
         ExecutionStatus.currently_being_worked_on,
         ExecutionStatus.on_hold,
     )
-    designer_key = func.coalesce(Project.designer_id, Project.design_leader_id)
-    rows = db.execute(
-        select(
-            Customer.id,
-            Customer.name,
-            func.count(Project.id),
-            func.coalesce(func.sum(Project.quoted_hours), 0),
-            func.coalesce(func.sum(Project.actual_hours), 0),
-            func.count(func.distinct(designer_key)),
-        )
-        .join(Customer, Project.customer_id == Customer.id)
-        .where(
-            Project.is_deleted.is_(False),
-            Project.is_archived.is_(False),
-            Project.execution_status.in_(active_statuses),
-            *team,
-        )
-        .group_by(Customer.id, Customer.name)
-        .order_by(func.count(Project.id).desc(), Customer.name)
-        .limit(limit)
-    ).all()
+    projects = list(
+        db.scalars(
+            select(Project).where(
+                Project.is_deleted.is_(False),
+                Project.is_archived.is_(False),
+                Project.execution_status.in_(active_statuses),
+                *team,
+            )
+        ).all()
+    )
+    official = official_hours_by_project(db, [project.id for project in projects])
+    customers = {
+        customer.id: customer
+        for customer in db.scalars(
+            select(Customer).where(
+                Customer.id.in_({project.customer_id for project in projects if project.customer_id})
+            )
+        ).all()
+    } if projects else {}
 
+    buckets: dict[UUID, dict] = {}
+    for project in projects:
+        if project.customer_id is None or project.customer_id not in customers:
+            continue
+        bucket = buckets.setdefault(
+            project.customer_id,
+            {
+                "name": customers[project.customer_id].name,
+                "tools": 0,
+                "quoted": Decimal("0"),
+                "actual": Decimal("0"),
+                "designers": set(),
+            },
+        )
+        bucket["tools"] += 1
+        bucket["quoted"] += _decimal(project.quoted_hours)
+        bucket["actual"] += official.get(project.id, Decimal("0"))
+        designer = project.designer_id or project.design_leader_id
+        if designer is not None:
+            bucket["designers"].add(designer)
+
+    ranked = sorted(buckets.items(), key=lambda item: (-item[1]["tools"], item[1]["name"]))[:limit]
     return [
         DashboardCustomerWorkloadRow(
-            customer_id=row[0],
-            customer_name=row[1],
-            active_tools=int(row[2] or 0),
-            quoted_hours=_round_hours(_decimal(row[3])),
-            actual_hours=_round_hours(_decimal(row[4])),
-            designers_assigned=int(row[5] or 0),
+            customer_id=customer_id,
+            customer_name=bucket["name"],
+            active_tools=bucket["tools"],
+            quoted_hours=_round_hours(bucket["quoted"]),
+            actual_hours=_round_hours(bucket["actual"]),
+            designers_assigned=len(bucket["designers"]),
         )
-        for row in rows
+        for customer_id, bucket in ranked
     ]
 
 
@@ -1030,21 +1050,23 @@ def get_team_summary(
             )
             or 0
         )
-        project_row = db.execute(
-            select(
-                func.count(Project.id),
-                func.coalesce(func.sum(Project.quoted_hours), 0),
-                func.coalesce(func.sum(Project.actual_hours), 0),
-            )
-            .select_from(Project)
-            .where(
-                Project.team_id == team.id,
-                Project.is_deleted.is_(False),
-                Project.is_archived.is_(False),
-                Project.execution_status.in_(active_statuses),
-            )
-        ).one()
-        quoted = _round_hours(_decimal(project_row[1]))
+        team_projects = list(
+            db.scalars(
+                select(Project).where(
+                    Project.team_id == team.id,
+                    Project.is_deleted.is_(False),
+                    Project.is_archived.is_(False),
+                    Project.execution_status.in_(active_statuses),
+                )
+            ).all()
+        )
+        quoted = _round_hours(
+            sum((_decimal(project.quoted_hours) for project in team_projects), Decimal("0"))
+        )
+        official = official_hours_by_project(db, [project.id for project in team_projects])
+        actual = _round_hours(
+            sum((official.get(project.id, Decimal("0")) for project in team_projects), Decimal("0"))
+        )
         capacity = _round_hours(_WEEKLY_CAPACITY_HOURS * Decimal(member_count))
         available = _round_hours(max(capacity - quoted, Decimal("0")))
 
@@ -1053,10 +1075,10 @@ def get_team_summary(
                 team_id=team.id,
                 team_name=team.name,
                 team_colour=team.colour,
-                project_count=int(project_row[0] or 0),
+                project_count=len(team_projects),
                 designer_count=member_count,
                 quoted_hours=quoted,
-                actual_hours=_round_hours(_decimal(project_row[2])),
+                actual_hours=actual,
                 available_capacity_hours=available,
             )
         )

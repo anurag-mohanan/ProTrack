@@ -11,6 +11,7 @@ from app.core.security import hash_password
 from app.db.design_team import ensure_design_team_users
 from app.models.enums import NonProductiveCodeCategory
 from app.models.models import NonProductiveCode, Project, Role, Stream, TaskType, TimesheetEntry
+from app.services.actual_hours import official_entry_clause
 from app.services.project_calculation_service import recalculate_project
 
 
@@ -25,7 +26,8 @@ def _backfill_project_actual_hours(session: Session) -> None:
     for project_id in project_ids:
         total = session.scalar(
             select(func.coalesce(func.sum(TimesheetEntry.hours), 0)).where(
-                TimesheetEntry.project_id == project_id
+                TimesheetEntry.project_id == project_id,
+                official_entry_clause(),
             )
         )
         project = session.get(Project, project_id)

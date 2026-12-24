@@ -6,12 +6,20 @@ to the official figure. Draft and rejected hours are not actual hours. Billable
 and non-billable entries both count toward total effort; billable effort is the
 subset with ``is_billable``. See docs/PROTRACK_TIMESHEET_HOUR_DEFINITION.md.
 
+Project actual hours are the sum of those approved entry hours linked to the
+project, from every employee. Home team, department, and other organisational
+assignment never exclude an hour. Project-team ownership decides which projects
+a team report lists; it does not decide whose hours count. Each entry belongs to
+one timesheet, so an edit, resubmission, or correction is counted once.
+
 Every project, milestone, stage and person actual-hours query uses
 ``official_entry_clause`` so no module applies its own status filter.
+Project totals use ``official_hours_by_project`` / ``official_period_hours_by_project``.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -46,12 +54,40 @@ def provisional_entry_clause() -> ColumnElement[bool]:
 
 
 def official_hours_by_project(db: Session, project_ids: list[UUID] | None = None) -> dict[UUID, Decimal]:
-    """Approved, non-deleted hours grouped by project. The single official sum."""
+    """Approved hours grouped by project. Every employee is included; each entry once.
+
+    No join to ``User``, ``Team``, or department is applied. A missing project id
+    means that project has no approved hours.
+    """
+    return _official_hours_by_project(db, project_ids=project_ids)
+
+
+def official_period_hours_by_project(
+    db: Session,
+    start: date,
+    end: date,
+    project_ids: list[UUID] | None = None,
+) -> dict[UUID, Decimal]:
+    """Approved hours in ``start``..``end``, grouped by project, from every employee."""
+    return _official_hours_by_project(db, project_ids=project_ids, start=start, end=end)
+
+
+def _official_hours_by_project(
+    db: Session,
+    *,
+    project_ids: list[UUID] | None = None,
+    start: date | None = None,
+    end: date | None = None,
+) -> dict[UUID, Decimal]:
     stmt = (
         select(TimesheetEntry.project_id, func.coalesce(func.sum(TimesheetEntry.hours), 0))
         .where(official_entry_clause(), TimesheetEntry.project_id.is_not(None))
         .group_by(TimesheetEntry.project_id)
     )
+    if start is not None:
+        stmt = stmt.where(TimesheetEntry.entry_date >= start)
+    if end is not None:
+        stmt = stmt.where(TimesheetEntry.entry_date <= end)
     if project_ids is not None:
         if not project_ids:
             return {}
@@ -89,6 +125,7 @@ __all__ = [
     "entries_on",
     "official_entry_clause",
     "official_hours_by_project",
+    "official_period_hours_by_project",
     "provisional_entry_clause",
     "reconcile_stored_actual_hours",
 ]

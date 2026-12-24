@@ -44,9 +44,11 @@ from app.schemas.reporting import (
     TeamSummaryRow,
     ToolHoursRow,
 )
+from app.services.actual_hours import official_period_hours_by_project
 from app.services.holiday_service import load_holiday_dates
 from app.services.project_calculation_service import calculate_hours, calculate_progress
 from app.services.reporting.periods import build_report_period, period_bounds
+from app.services.reporting.report_authorization import ReportSubjectMode
 from app.services.reporting.report_scope import ReportScope, refine_scope_for_period, user_matches_scope
 from app.services.reporting.timesheet_report_inclusion import (
     users_excluded_from_timesheet_reports,
@@ -671,8 +673,9 @@ def _tool_hours_row_from_project(
     progress = calculate_progress(db, project)
     quoted = hours.quoted
     if use_lifetime_variance:
-        variance = hours.variance
-        variance_pct = _pct(hours.variance, quoted) if quoted > 0 else Decimal("0")
+        # Q vs A and lifetime tool hours compare quoted hours with every approved hour.
+        variance = _round_hours(_decimal(actual_hours) - quoted)
+        variance_pct = _pct(variance, quoted) if quoted > 0 else Decimal("0")
     else:
         variance = Decimal("0")
         variance_pct = Decimal("0")
@@ -740,28 +743,37 @@ def period_tool_hours(
     include_deleted: bool,
     scope: ReportScope,
 ) -> list[ToolHoursRow]:
-    """Projects with qualifying timesheet activity in the reporting period only."""
-    period_totals = db.execute(
-        select(
-            TimesheetEntry.project_id,
-            func.coalesce(func.sum(TimesheetEntry.hours), 0).label("period_hours"),
-        )
-        .join(Timesheet, TimesheetEntry.timesheet_id == Timesheet.id)
-        .where(
-            TimesheetEntry.project_id.is_not(None),
-            *_entry_base_filters(period.start_date, period.end_date),
-            *_entry_scope_clauses(scope),
-        )
-        .group_by(TimesheetEntry.project_id)
-        .having(func.coalesce(func.sum(TimesheetEntry.hours), 0) > 0)
-    ).all()
-    if not period_totals:
-        return []
+    """Project actual hours booked in the reporting period.
 
-    hours_by_project = {
-        row.project_id: _decimal(row.period_hours) for row in period_totals
-    }
-    project_ids = list(hours_by_project.keys())
+    Hours are the approved sum for the project from every employee. Team scope
+    still limits the list to projects that team owns. A personal report still
+    lists only projects the viewer booked. Home team never reduces the hours.
+    """
+    hours_by_project = official_period_hours_by_project(
+        db, period.start_date, period.end_date
+    )
+    if scope.subject_mode == ReportSubjectMode.own:
+        own_ids = {
+            project_id
+            for project_id in db.scalars(
+                select(TimesheetEntry.project_id)
+                .join(Timesheet, TimesheetEntry.timesheet_id == Timesheet.id)
+                .where(
+                    TimesheetEntry.project_id.is_not(None),
+                    *_entry_base_filters(period.start_date, period.end_date),
+                    *_entry_scope_clauses(scope),
+                )
+                .distinct()
+            ).all()
+            if project_id is not None
+        }
+        project_ids = list(own_ids)
+    else:
+        project_ids = [
+            project_id for project_id, hours in hours_by_project.items() if hours > 0
+        ]
+    if not project_ids:
+        return []
 
     # Team-scoped project lists show projects the team owns; a member's hours on
     # another team's project stay in that member's totals but not in this list.
@@ -1152,7 +1164,7 @@ def _quoted_vs_actual(
                 tool_number=row.tool_number,
                 customer_name=row.customer_name,
                 quoted_hours=row.quoted_hours,
-                actual_hours=row.original_hours,
+                actual_hours=row.actual_hours,
                 variance_hours=row.variance_hours,
                 variance_percent=row.variance_percent,
                 completion_percent=row.completion_percent,

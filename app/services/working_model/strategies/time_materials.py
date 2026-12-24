@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from app.models.enums import ProjectHealth, ProjectRiskType, TimesheetStatus, WorkingModelCode
 from app.models.models import Timesheet, TimesheetEntry
+from app.services.actual_hours import entries_on, official_entry_clause
 from app.services.working_model.base import WorkingModelContext, WorkingModelKpiResult, WorkingModelStrategy
 
 
@@ -14,13 +15,15 @@ def _round(value: Decimal) -> Decimal:
 
 
 def _hours_for_statuses(ctx: WorkingModelContext, statuses: set[TimesheetStatus]) -> Decimal:
+    clause = (
+        official_entry_clause()
+        if statuses == {TimesheetStatus.approved}
+        else entries_on(frozenset(statuses))
+    )
     total = ctx.db.scalar(
-        select(func.coalesce(func.sum(TimesheetEntry.hours), 0))
-        .join(Timesheet, Timesheet.id == TimesheetEntry.timesheet_id)
-        .where(
+        select(func.coalesce(func.sum(TimesheetEntry.hours), 0)).where(
             TimesheetEntry.project_id == ctx.project.id,
-            TimesheetEntry.is_deleted.is_(False),
-            Timesheet.status.in_(statuses),
+            clause,
         )
     )
     return _round(Decimal(str(total or 0)))

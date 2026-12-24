@@ -1,7 +1,7 @@
 # ProTrack — Authoritative Definition of Actual Engineering Hours
 
 Status: **in force** (Pre-Implementation Maintenance, 2026-11-02).
-Code: `app/services/actual_hours.py`. Tests: `tests/test_timesheet_hour_definition.py`.
+Code: `app/services/actual_hours.py`. Tests: `tests/test_timesheet_hour_definition.py`, `tests/test_project_actual_hours_home_team.py`.
 
 ## 1. Definition
 
@@ -14,6 +14,11 @@ Code: `app/services/actual_hours.py`. Tests: `tests/test_timesheet_hour_definiti
 | Entry with no timesheet record | No | Data-quality warning |
 | Deleted entry (`is_deleted`) | No | Not shown |
 
+* **Project actual hours** are the sum of approved, non-deleted timesheet entry hours linked to that project, from every employee. Home team, department, and organisational assignment do not exclude an hour. Project-team ownership selects which projects a team report lists; it does not restrict whose hours count.
+* An edited, resubmitted, or corrected entry is the same timesheet entry and is counted once.
+* Employee attribution stays on the person who booked the hour. Team-level project reporting stays grouped by the project’s owning team.
+* Quoted hours are independent of actual hours and are not rewritten by this rule.
+* Q vs A compares a project’s quoted hours with all approved actual hours on that project.
 * **Total effort** is every official hour booked to the project, billable or not.
 * **Billable effort** is the subset of official hours where `is_billable` is true. It is never larger than the total.
 * Hours worked after completion count, as before, and are still split by post-completion type.
@@ -80,7 +85,7 @@ This was run read-only on a copy of `protrack.db` (`%TEMP%\maint_hours_impact.py
 
 ## 6. Remaining discrepancies (period and person reports, intentionally unchanged)
 
-These report hours worked **in a period by person, team or customer**. They are not project actual hours. They keep their current filters, which should be reviewed as a separate business decision:
+These report hours worked **in a period by person, team or customer**. They are not lifetime project actual hours. Person and team hour totals keep their current filters. A **project** row on a timesheet dashboard uses the approved project total for that period, from every employee, and does not drop hours because the contributor’s home team differs from the project team. Other period filters below should be reviewed as a separate business decision:
 
 | Report | Current filter | Note |
 |---|---|---|
